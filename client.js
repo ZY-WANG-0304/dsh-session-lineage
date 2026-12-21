@@ -32,11 +32,12 @@ window.__ModuleLoader__.load({
         toggleTitleEnable: 'Switch to Session lineage view',
         toggleTitleDisable: 'Return to native workspace view',
         modeBadge: 'Session lineage',
-        backToNative: 'Native view',
         rescan: 'Rescan history',
         rescanning: 'Scanning…',
         expandAll: 'Expand all',
         collapseAll: 'Collapse all',
+        expandNode: 'Expand branch',
+        collapseNode: 'Collapse branch',
         showArchived: 'Show archived',
         hideArchived: 'Hide archived',
         defaultWorkspace: 'Default workspace',
@@ -46,7 +47,6 @@ window.__ModuleLoader__.load({
         moreActions: 'More actions',
         forkHere: 'Fork session',
         unlinkParent: 'Detach from parent',
-        openSession: 'Open session',
         emptyWorkspace: 'No sessions',
         emptyAll: 'No sessions yet',
         emptyArchived: 'No archived sessions yet',
@@ -58,7 +58,6 @@ window.__ModuleLoader__.load({
         archiveSession: 'Archive session',
         unarchiveSession: 'Restore session',
         archiveSubtree: 'Archive entire branch subtree ({n})',
-        archiveSubtreeShort: 'Archive subtree',
         archivedShellTag: 'Archived',
         archivedShellTip: 'Parent session is archived, kept as a placeholder for active branches',
         archiveConfirmTitle: 'Archive branch subtree?',
@@ -72,11 +71,12 @@ window.__ModuleLoader__.load({
         toggleTitleEnable: '切换到会话谱系视图',
         toggleTitleDisable: '切换回原生工作区视图',
         modeBadge: '会话谱系',
-        backToNative: '原生视图',
         rescan: '重新扫描历史',
         rescanning: '扫描中…',
         expandAll: '全部展开',
         collapseAll: '全部折叠',
+        expandNode: '展开分支',
+        collapseNode: '折叠分支',
         showArchived: '显示已归档',
         hideArchived: '隐藏已归档',
         defaultWorkspace: '默认工作区',
@@ -86,7 +86,6 @@ window.__ModuleLoader__.load({
         moreActions: '更多操作',
         forkHere: '分叉此会话',
         unlinkParent: '移至顶层（解除父级）',
-        openSession: '打开会话',
         emptyWorkspace: '暂无会话',
         emptyAll: '暂无会话',
         emptyArchived: '暂无已归档会话',
@@ -98,7 +97,6 @@ window.__ModuleLoader__.load({
         archiveSession: '归档会话',
         unarchiveSession: '取消归档',
         archiveSubtree: '归档整棵分支子树（共 {n} 个会话）',
-        archiveSubtreeShort: '归档子树',
         archivedShellTag: '已归档',
         archivedShellTip: '父会话已归档，因存在活跃分支而保留占位',
         archiveConfirmTitle: '归档整棵分支子树？',
@@ -973,10 +971,13 @@ window.__ModuleLoader__.load({
         async function rescanLineage() {
           lineageStore.set((prev) => ({ ...prev, scanning: true }))
           try {
-            const res = await fetch(`${API_BASE}/rescan`, { method: 'POST' })
-            if (!res.ok) return
+            const res = await fetch(`${API_BASE}/rescan?force=1`, { method: 'POST' })
+            if (!res.ok) {
+              lineageStore.set((prev) => ({ ...prev, scanning: false }))
+              return
+            }
             const data = await res.json()
-            lineageStore.set({ ...data, loaded: true })
+            lineageStore.set({ ...data, loaded: true, scanning: false })
           } catch (err) {
             console.warn('[dsh-session-lineage] rescan failed:', err)
             lineageStore.set((prev) => ({ ...prev, scanning: false }))
@@ -1017,20 +1018,23 @@ window.__ModuleLoader__.load({
           }
         }, 'session-lineage: sse')
 
-        // Helper: Fork a session and immediately record its parent on the Host.
+        // Helper: Fork a session and expand the parent so the new child appears immediately.
+        // Host intercepts sessionController.fork to record exact parent + forkAtSeq;
+        // send a single fallback linkParent only if the child was not yet observed in lineageStore.
         async function forkSessionFromTree(parentSessionId) {
           try {
+            let linkedChildId = null
             const childId = await ctx.uiWorkspace.forkSession(parentSessionId, (createdId) => {
-              // Ensure parent is expanded so the newly forked child appears immediately.
+              linkedChildId = createdId
               expandedNodesStore.set((prev) => {
                 const next = { ...prev, [parentSessionId]: true }
                 writeJsonStorage(EXPANDED_STORAGE_KEY, next)
                 return next
               })
-              void linkParent(createdId, parentSessionId, 'runtime-fork')
             })
-            if (childId) {
-              void linkParent(childId, parentSessionId, 'runtime-fork')
+            const targetId = childId || linkedChildId
+            if (targetId && !lineageStore.getSnapshot().edges[targetId]) {
+              void linkParent(targetId, parentSessionId, 'runtime-fork')
             }
           } catch (err) {
             console.warn('[dsh-session-lineage] forkSession failed:', err)
@@ -1064,13 +1068,19 @@ window.__ModuleLoader__.load({
         // 1) Low-invasion enhancement in native view: add subtle fork indicator icon on forked rows.
         function RowTrailingForkBadge({ sessionId }) {
           const lineage = useStore(lineageStore)
+          React.useSyncExternalStore(
+            (fn) => ctx.locale.subscribe(fn),
+            () => ctx.locale.getSnapshot(),
+          )
           const edge = lineage.edges[sessionId]
           const isChild = Boolean(edge && edge.parentId)
           if (!isChild) return null
-          const isZh = (ctx.locale.getLocale().id || '').startsWith('zh')
+          const t = ctx.locale.bind(NS)
           const tip = edge.source === 'prefix-match'
-            ? (isZh ? DICTS.zh.inferredTip : DICTS.en.inferredTip)
-            : (isZh ? DICTS.zh.recordedTip : DICTS.en.recordedTip)
+            ? t('inferredTip')
+            : edge.source === 'manual'
+              ? t('manualTip')
+              : t('recordedTip')
           return h('span', { className: 'wft-row-badge', title: tip }, h(IconBranch, { size: 12 }))
         }
 
@@ -1152,16 +1162,20 @@ window.__ModuleLoader__.load({
           const t = ctx.locale.bind(NS)
 
           // Sync archived filter with native Workspace ViewOptionsMenu (`dsh.workspace.view.v5`),
-          // and allow quick toggle from the compact subbar.
-          const [archivedFilter, setArchivedFilter] = React.useState(() => {
-            const view = readJsonStorage('dsh.workspace.view.v5', null)
-            return view?.archivedFilter || 'default'
-          })
+          // and allow quick toggle from the compact subbar without bouncing back on fresh profiles.
+          const lastNativeArchivedRef = React.useRef(
+            readJsonStorage('dsh.workspace.view.v5', null)?.archivedFilter || 'default',
+          )
+          const [archivedFilter, setArchivedFilter] = React.useState(() => lastNativeArchivedRef.current)
           React.useEffect(() => {
             const syncNativeFilter = () => {
-              const view = readJsonStorage('dsh.workspace.view.v5', null)
-              const next = view?.archivedFilter || 'default'
-              setArchivedFilter((prev) => (prev === next ? prev : next))
+              const raw = readJsonStorage('dsh.workspace.view.v5', null)
+              if (!raw || typeof raw !== 'object') return
+              const next = raw.archivedFilter || 'default'
+              if (next !== lastNativeArchivedRef.current) {
+                lastNativeArchivedRef.current = next
+                setArchivedFilter(next)
+              }
             }
             window.addEventListener('storage', syncNativeFilter)
             const onClick = () => { window.setTimeout(syncNativeFilter, 50) }
@@ -1172,8 +1186,22 @@ window.__ModuleLoader__.load({
             }
           }, [])
 
+          // Close subtree archive confirmation modal on Escape key.
+          React.useEffect(() => {
+            if (!archiveConfirm) return
+            const onKeyDown = (e) => {
+              if (e.key === 'Escape' && !archivingBusy) {
+                e.preventDefault()
+                setArchiveConfirm(null)
+              }
+            }
+            document.addEventListener('keydown', onKeyDown)
+            return () => { document.removeEventListener('keydown', onKeyDown) }
+          }, [archiveConfirm, archivingBusy])
+
           function cycleArchivedQuickToggle() {
             const next = archivedFilter === 'default' ? 'show' : 'default'
+            lastNativeArchivedRef.current = next
             setArchivedFilter(next)
             const view = readJsonStorage('dsh.workspace.view.v5', null)
             if (view && typeof view === 'object') {
@@ -1336,7 +1364,7 @@ window.__ModuleLoader__.load({
                   : undefined
 
               const activeSubtreeCount = node.activeSubtreeIds ? node.activeSubtreeIds.length : 0
-              const canArchiveSubtree = hasChildren && activeSubtreeCount > 0
+              const canArchiveSubtree = hasChildren && activeSubtreeCount > (s.archived ? 0 : 1)
 
               const rowTriggerProps = getTriggerProps(sessionMenuTarget, {
                 onKeyDown: (event) => {
@@ -1374,7 +1402,7 @@ window.__ModuleLoader__.load({
                         type: 'button',
                         className: 'wft-twisty',
                         'data-expanded': isExpanded ? 'true' : 'false',
-                        'aria-label': isExpanded ? t('collapseAll') : t('expandAll'),
+                        'aria-label': isExpanded ? t('collapseNode') : t('expandNode'),
                         onClick: (e) => {
                           e.stopPropagation()
                           toggleNodeExpanded(s.id, true)
@@ -1462,12 +1490,22 @@ window.__ModuleLoader__.load({
               )
             }
 
-            const wsTriggerProps = getTriggerProps(wsMenuTarget)
+            const wsTriggerProps = getTriggerProps(wsMenuTarget, {
+              onKeyDown: (event) => {
+                if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+                if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+                event.preventDefault()
+                toggleWsExpanded(group.key, true)
+              },
+            })
 
             return h('div', { key: group.key, className: 'wft-group' },
               h('div', {
                 ...wsTriggerProps,
                 className: 'wft-ws-row',
+                role: 'treeitem',
+                tabIndex: 0,
+                'aria-expanded': wsExpanded,
                 'data-menu-open': wsMenuOpen ? 'true' : 'false',
                 title: group.path || group.label,
                 onClick: () => toggleWsExpanded(group.key, true),
@@ -1509,7 +1547,7 @@ window.__ModuleLoader__.load({
             )
           }).filter(Boolean)
 
-          return h('div', { className: 'wft-tree-host', 'data-wft-panel': 'true', role: 'tree', 'aria-label': t('modeBadge') },
+          return h('div', { className: 'wft-tree-host', 'data-wft-panel': 'true', 'aria-label': t('modeBadge') },
             h('div', { className: 'wft-subbar' },
               h('button', {
                 type: 'button',
@@ -1542,7 +1580,7 @@ window.__ModuleLoader__.load({
                 onClick: () => { void rescanLineage() },
               }, h(IconRefresh, { size: 14, spinning: lineage.scanning })),
             ),
-            h('div', { className: 'wft-scroll' },
+            h('div', { className: 'wft-scroll', role: 'tree', 'aria-label': t('modeBadge') },
               !lineage.loaded && renderedGroups.length === 0
                 ? h('div', { className: 'wft-empty' }, t('loading'))
                 : (renderedGroups.length > 0
@@ -1560,9 +1598,10 @@ window.__ModuleLoader__.load({
                       className: 'wft-modal-card',
                       role: 'dialog',
                       'aria-modal': 'true',
+                      'aria-labelledby': 'wft-archive-modal-title',
                       onClick: (e) => e.stopPropagation(),
                     },
-                      h('h3', { className: 'wft-modal-title' }, t('archiveConfirmTitle')),
+                      h('h3', { id: 'wft-archive-modal-title', className: 'wft-modal-title' }, t('archiveConfirmTitle')),
                       h('p', { className: 'wft-modal-body' },
                         t('archiveConfirmBody', {
                           title: archiveConfirm.title,
@@ -1615,6 +1654,7 @@ window.__ModuleLoader__.load({
             let panelMount = null
             let currentBrowserRoot = null
             let boundInput = null
+            let rafId = 0
 
             function syncSearchState() {
               const hasQuery = Boolean(boundInput && boundInput.value && boundInput.value.trim() !== '')
@@ -1640,9 +1680,23 @@ window.__ModuleLoader__.load({
             }
 
             function attach() {
+              // Fast path: if all mounted anchors remain connected in the live DOM, skip expensive queries.
+              if (
+                currentBrowserRoot && currentBrowserRoot.isConnected
+                && toggleMount && toggleMount.isConnected
+                && panelMount && panelMount.isConnected
+                && (!boundInput || boundInput.isConnected)
+              ) {
+                return
+              }
+
               const header = document.querySelector('[data-sidebar-workspace-header]')
               const listArea = document.querySelector('[data-sidebar-list-area]')
               if (!header || !listArea || !listArea.parentElement) {
+                if (currentBrowserRoot) {
+                  delete currentBrowserRoot.dataset.wftActive
+                  currentBrowserRoot = null
+                }
                 bindSearchInput(null)
                 setTargets((prev) => (prev.headerActions || prev.panelHost ? { headerActions: null, panelHost: null, browserRoot: null, searchInput: null } : prev))
                 return
@@ -1676,6 +1730,9 @@ window.__ModuleLoader__.load({
                 browserRoot.insertBefore(panelMount, listArea.nextSibling)
               }
 
+              if (currentBrowserRoot && currentBrowserRoot !== browserRoot) {
+                delete currentBrowserRoot.dataset.wftActive
+              }
               currentBrowserRoot = browserRoot
               setTargets((prev) => {
                 if (prev.headerActions === toggleMount && prev.panelHost === panelMount && prev.browserRoot === browserRoot && prev.searchInput === boundInput) {
@@ -1685,17 +1742,26 @@ window.__ModuleLoader__.load({
               })
             }
 
+            function scheduleAttach() {
+              if (rafId) return
+              rafId = window.requestAnimationFrame(() => {
+                rafId = 0
+                attach()
+              })
+            }
+
             attach()
             // Also listen for clicks on the native search clear button / Escape key that programmatically clears input.value.
             const onHeaderClickOrKey = () => { window.setTimeout(syncSearchState, 0) }
             document.addEventListener('click', onHeaderClickOrKey, true)
             document.addEventListener('keydown', onHeaderClickOrKey, true)
 
-            const observer = new MutationObserver(() => { attach() })
+            const observer = new MutationObserver(() => { scheduleAttach() })
             observer.observe(document.body, { childList: true, subtree: true })
 
             return () => {
               observer.disconnect()
+              if (rafId) window.cancelAnimationFrame(rafId)
               document.removeEventListener('click', onHeaderClickOrKey, true)
               document.removeEventListener('keydown', onHeaderClickOrKey, true)
               bindSearchInput(null)

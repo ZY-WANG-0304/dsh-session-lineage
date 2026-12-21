@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 export const name = 'dsh-session-lineage'
@@ -9,6 +9,22 @@ const STORE_VERSION = 2
 const ROUTE_PREFIX = '/api/plugins/dsh-session-lineage'
 const MAX_READ_CONCURRENCY = 8
 const FINGERPRINT_EVENTS_CAP = 5000
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const ALLOWED_LINK_SOURCES = new Set(['manual', 'runtime-fork'])
+
+function isSafeKey(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 256 && !FORBIDDEN_KEYS.has(value)
+}
+
+function sanitizeRecordMap(obj) {
+  const out = Object.create(null)
+  if (!obj || typeof obj !== 'object') return out
+  for (const [k, v] of Object.entries(obj)) {
+    if (!isSafeKey(k)) continue
+    out[k] = v
+  }
+  return out
+}
 
 /**
  * Resolve where the durable session-lineage cache lives for the active profile.
@@ -26,11 +42,11 @@ function emptyStore() {
   return {
     version: STORE_VERSION,
     /** Explicit parent records keyed by child sessionId (recorded at fork time or manual edit). */
-    explicit: {},
+    explicit: Object.create(null),
     /** Cached inferred parent records keyed by child sessionId. */
-    inferred: {},
+    inferred: Object.create(null),
     /** Per-session lightweight prefix fingerprint cache keyed by sessionId. */
-    fingerprints: {},
+    fingerprints: Object.create(null),
   }
 }
 
@@ -42,9 +58,9 @@ async function readStoreFile(storePath, legacyPath) {
       if (parsed && typeof parsed === 'object' && parsed.version === STORE_VERSION) {
         return {
           version: STORE_VERSION,
-          explicit: parsed.explicit && typeof parsed.explicit === 'object' ? parsed.explicit : {},
-          inferred: parsed.inferred && typeof parsed.inferred === 'object' ? parsed.inferred : {},
-          fingerprints: parsed.fingerprints && typeof parsed.fingerprints === 'object' ? parsed.fingerprints : {},
+          explicit: sanitizeRecordMap(parsed.explicit),
+          inferred: sanitizeRecordMap(parsed.inferred),
+          fingerprints: sanitizeRecordMap(parsed.fingerprints),
           migratedFromLegacy: candidate === legacyPath,
         }
       }
@@ -52,9 +68,9 @@ async function readStoreFile(storePath, legacyPath) {
         // Carry forward explicit/manual links even across store version upgrades.
         return {
           version: STORE_VERSION,
-          explicit: parsed.explicit,
-          inferred: {},
-          fingerprints: {},
+          explicit: sanitizeRecordMap(parsed.explicit),
+          inferred: Object.create(null),
+          fingerprints: Object.create(null),
           migratedFromLegacy: candidate === legacyPath,
         }
       }
@@ -67,13 +83,14 @@ async function readStoreFile(storePath, legacyPath) {
 
 async function writeStoreFile(storePath, data) {
   await mkdir(dirname(storePath), { recursive: true })
-  const tmpPath = `${storePath}.${process.pid}.${Date.now()}.tmp`
-  await writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8')
-  await rename(tmpPath, storePath)
-}
-
-function shortHash(value) {
-  return createHash('sha256').update(value).digest('hex').slice(0, 16)
+  const tmpPath = `${storePath}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    await writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8')
+    await rename(tmpPath, storePath)
+  } catch (err) {
+    await unlink(tmpPath).catch(() => {})
+    throw err
+  }
 }
 
 /**
@@ -106,7 +123,7 @@ function fingerprintEvent(ev) {
  *  - the session's own inheritedBoundary (if seeded)
  *  - any requested target boundaries (for parent candidates)
  */
-function buildSessionFingerprint(sessionId, header, revision, inheritedEventCount, events, targetBoundaries) {
+function buildSessionFingerprint(sessionId, header, revision, inheritedEventCount, events, targetBoundaries, totalEventCount) {
   const cap = Math.min(events.length, FINGERPRINT_EVENTS_CAP)
   const prefixHashes = {}
   let running = createHash('sha256')
@@ -121,21 +138,30 @@ function buildSessionFingerprint(sessionId, header, revision, inheritedEventCoun
     }
   }
   const needInheritedScan = Boolean(header.isSeeded) && effectiveInherited === 0
+  const ownInheritedEdge = effectiveInherited > 0 ? effectiveInherited - 1 : -1
   const maxSeqNeeded = needInheritedScan
     ? cap - 1
-    : Math.min(cap - 1, Math.max(0, effectiveInherited > 0 ? effectiveInherited - 1 : 0, maxTarget))
+    : Math.min(cap - 1, Math.max(0, ownInheritedEdge, maxTarget))
 
   for (let i = 0; i <= maxSeqNeeded && i < cap; i++) {
     const ev = events[i]
     if (!ev) break
-    if (boundarySeq === -1 && ev.type === 'session/end-seed' && ev.data && ev.data.inherited === true) {
-      if (effectiveInherited === 0) effectiveInherited = i
-      boundarySeq = i - 1
-      if (boundarySeq >= 0 && !prefixHashes[String(boundarySeq)]) {
-        prefixHashes[String(boundarySeq)] = running.copy().digest('hex').slice(0, 16)
+    if (ev.type === 'session/end-seed' && ev.data && ev.data.inherited === true) {
+      // In multi-level forks (A -> B -> C), C may inherit B's earlier end-seed marker before C's own end-seed.
+      // Only treat this marker as C's own inherited boundary when effectiveInherited wasn't supplied by storage,
+      // or when it sits at the exact effectiveInherited offset.
+      if (effectiveInherited === 0) {
+        boundarySeq = i - 1
+        if (boundarySeq >= 0 && !prefixHashes[String(boundarySeq)]) {
+          prefixHashes[String(boundarySeq)] = running.copy().digest('hex').slice(0, 16)
+        }
+      } else if (i === effectiveInherited) {
+        boundarySeq = i - 1
+        if (boundarySeq >= 0 && !prefixHashes[String(boundarySeq)]) {
+          prefixHashes[String(boundarySeq)] = running.copy().digest('hex').slice(0, 16)
+        }
+        if (maxTarget <= boundarySeq) break
       }
-      // If no target boundary extends beyond this point, stop early!
-      if (maxTarget <= boundarySeq) break
     }
     const fp = fingerprintEvent(ev)
     running.update(fp)
@@ -149,9 +175,15 @@ function buildSessionFingerprint(sessionId, header, revision, inheritedEventCoun
     }
   }
 
+  // If effectiveInherited wasn't supplied by handle metadata, the LAST inherited end-seed marker we saw is our own cut.
+  if (effectiveInherited === 0 && boundarySeq >= 0) {
+    effectiveInherited = boundarySeq + 1
+  }
+
   const inheritedBoundary = effectiveInherited > 0 ? effectiveInherited - 1 : boundarySeq
   const inheritedHash = inheritedBoundary >= 0 ? (prefixHashes[String(inheritedBoundary)] || null) : null
   const firstEventHash = prefixHashes['0'] || null
+  const realEventCount = Math.max(events.length, typeof totalEventCount === 'number' && Number.isFinite(totalEventCount) ? totalEventCount : 0)
 
   return {
     sessionId,
@@ -165,7 +197,7 @@ function buildSessionFingerprint(sessionId, header, revision, inheritedEventCoun
     inheritedBoundary,
     inheritedHash,
     firstEventHash,
-    eventCount: events.length,
+    eventCount: realEventCount,
     prefixHashes,
   }
 }
@@ -186,30 +218,52 @@ async function mapWithConcurrency(items, limit, worker) {
   return results
 }
 
+class HttpError extends Error {
+  constructor(statusCode, message) {
+    super(message)
+    this.statusCode = statusCode
+  }
+}
+
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = []
     let total = 0
+    let settled = false
     req.on('data', (chunk) => {
+      if (settled) return
       total += chunk.length
       if (total > 1024 * 1024) {
-        reject(new Error('Request body too large'))
+        settled = true
+        req.destroy()
+        reject(new HttpError(413, 'Request body too large'))
         return
       }
       chunks.push(chunk)
     })
     req.on('end', () => {
+      if (settled) return
+      settled = true
       if (chunks.length === 0) {
         resolve({})
         return
       }
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
-      } catch (err) {
-        reject(err)
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          reject(new HttpError(400, 'Request body must be a JSON object'))
+          return
+        }
+        resolve(parsed)
+      } catch {
+        reject(new HttpError(400, 'Invalid JSON body'))
       }
     })
-    req.on('error', reject)
+    req.on('error', (err) => {
+      if (settled) return
+      settled = true
+      reject(err)
+    })
   })
 }
 
@@ -345,29 +399,44 @@ export function apply(ctx) {
   let initialized = false
   let initPromise = null
   let scanPromise = null
+  let pendingForceRescan = false
   let saveTimer = null
+  let writeChain = Promise.resolve()
   let lastScanAt = 0
-  const sseClients = new Set()
+  const sseClients = new Map() // Map<res, heartbeatTimer>
+
+  function flushSave() {
+    const snapshot = {
+      version: store.version,
+      explicit: { ...store.explicit },
+      inferred: { ...store.inferred },
+      fingerprints: { ...store.fingerprints },
+    }
+    writeChain = writeChain
+      .then(() => writeStoreFile(storePath, snapshot))
+      .catch((err) => {
+        console.warn('[dsh-session-lineage] failed to persist lineage store:', err)
+      })
+    return writeChain
+  }
 
   function scheduleSave() {
     if (saveTimer) return
     saveTimer = setTimeout(() => {
       saveTimer = null
-      writeStoreFile(storePath, store).catch((err) => {
-        console.warn('[dsh-session-lineage] failed to persist lineage store:', err)
-      })
+      void flushSave()
     }, 300)
   }
 
   function buildMergedEdges() {
-    const edges = {}
+    const edges = Object.create(null)
     for (const [childId, rec] of Object.entries(store.inferred)) {
-      if (rec && rec.parentId) {
+      if (rec && rec.parentId && isSafeKey(childId)) {
         edges[childId] = { ...rec }
       }
     }
     for (const [childId, rec] of Object.entries(store.explicit)) {
-      if (!rec) continue
+      if (!rec || !isSafeKey(childId)) continue
       if (rec.parentId === null) {
         // Explicit unlink overrides inferred edge.
         delete edges[childId]
@@ -396,14 +465,31 @@ export function apply(ctx) {
     }
   }
 
+  function closeSseClient(res) {
+    const timer = sseClients.get(res)
+    if (timer !== undefined) {
+      clearInterval(timer)
+      sseClients.delete(res)
+    }
+    try {
+      if (!res.writableEnded) res.end()
+    } catch {
+      // Ignore.
+    }
+  }
+
   function broadcastUpdate() {
     if (sseClients.size === 0) return
     const data = `event: lineage\ndata: ${JSON.stringify(buildPayload())}\n\n`
-    for (const res of sseClients) {
+    for (const res of Array.from(sseClients.keys())) {
       try {
-        res.write(data)
+        if (res.writableEnded || res.destroyed) {
+          closeSseClient(res)
+        } else {
+          res.write(data)
+        }
       } catch {
-        sseClients.delete(res)
+        closeSseClient(res)
       }
     }
   }
@@ -425,7 +511,15 @@ export function apply(ctx) {
 
   async function scanAllSessions({ force = false } = {}) {
     await ensureInitialized()
-    if (scanPromise) return scanPromise
+    if (scanPromise) {
+      if (force) pendingForceRescan = true
+      const current = await scanPromise
+      if (pendingForceRescan) {
+        pendingForceRescan = false
+        return scanAllSessions({ force: true })
+      }
+      return current
+    }
 
     const persistence = ctx.get('sessionPersistence')
     const sessionStore = ctx.get('sessions')
@@ -438,20 +532,29 @@ export function apply(ctx) {
       try {
         const snapshots = persistence ? await persistence.list() : []
         const seenIds = new Set()
-        const toRead = []
+        const allValidSnapshots = []
+        const liveById = new Map()
 
+        // Collect live in-memory sessions first so disk reads never overwrite fresher in-memory state.
+        if (sessionStore && typeof sessionStore.list === 'function') {
+          for (const liveSession of sessionStore.list()) {
+            if (!liveSession || !liveSession.header || liveSession.header.origin === 'subagent') continue
+            if (!isSafeKey(liveSession.id)) continue
+            seenIds.add(liveSession.id)
+            liveById.set(liveSession.id, liveSession)
+          }
+        }
+
+        const seededToRead = []
         for (const snap of snapshots) {
-          if (!snap || !snap.header || !snap.header.id) continue
+          if (!snap || !snap.header || !isSafeKey(snap.header.id)) continue
           const id = snap.header.id
           if (snap.header.origin === 'subagent') continue
           seenIds.add(id)
 
-          const existing = store.fingerprints[id]
+          if (liveById.has(id)) continue
+
           const rev = String(snap.revision ?? '')
-          if (!force && existing && existing.revision === rev && existing.prefixHashes) {
-            continue
-          }
-          // Skip sessions that require format migration to avoid failing reads.
           if (snap.formatStatus === 'migration-required') {
             store.fingerprints[id] = {
               sessionId: id,
@@ -470,47 +573,35 @@ export function apply(ctx) {
             }
             continue
           }
-          toRead.push({ id, snap })
+
+          allValidSnapshots.push({ id, snap })
+
+          // Pass 1 queue: seeded sessions needing prefix inference whose revision changed or aren't fingerprinted yet.
+          const existing = store.fingerprints[id]
+          const needsSeededRead = Boolean(snap.header.isSeeded)
+            && !store.explicit[id]
+            && !snap.header.parentSession
+            && (force || !existing || existing.revision !== rev || existing.inheritedBoundary < 0 || !existing.inheritedHash)
+          if (needsSeededRead) {
+            seededToRead.push({ id, snap })
+          }
         }
 
-        // Also include any live in-memory sessions not yet materialized on disk.
-        if (sessionStore && typeof sessionStore.list === 'function') {
-          for (const liveSession of sessionStore.list()) {
-            if (!liveSession || !liveSession.header || liveSession.header.origin === 'subagent') continue
-            const id = liveSession.id
-            seenIds.add(id)
-            const events = typeof liveSession.snapshotEvents === 'function' ? liveSession.snapshotEvents() : []
-            const rev = `live:${events.length}`
-            const existing = store.fingerprints[id]
-            if (!force && existing && existing.revision === rev) continue
+        // Fingerprint live seeded sessions immediately so their boundaries enter neededBoundaries.
+        for (const [id, liveSession] of liveById.entries()) {
+          const events = typeof liveSession.snapshotEvents === 'function' ? liveSession.snapshotEvents() : []
+          const rev = `live:${events.length}`
+          const existing = store.fingerprints[id]
+          if (force || !existing || existing.revision !== rev) {
             store.fingerprints[id] = buildSessionFingerprint(
               id,
               liveSession.header,
               rev,
               liveSession.inheritedEventCount || 0,
               events,
+              null,
+              events.length,
             )
-          }
-        }
-
-        // Two-pass ultra-fast scan:
-        // Pass 1: Read ONLY seeded sessions that lack an explicit/header parent to collect exact needed fork boundaries.
-        // Pass 2: Read only candidate parent sessions (earlier createdAt + matching cwd or ungrouped) up to maxNeededBoundary + 1.
-        const seededToRead = []
-        const candidatePool = []
-
-        for (const item of toRead) {
-          const { snap } = item
-          if (snap.header.isSeeded) {
-            // If it already has an explicit record or valid header parent, we still may need it as a parent of a deeper fork,
-            // so put it in seededToRead only when it needs prefix inference.
-            if (!store.explicit[item.id] && !snap.header.parentSession) {
-              seededToRead.push(item)
-            } else {
-              candidatePool.push(item)
-            }
-          } else {
-            candidatePool.push(item)
           }
         }
 
@@ -520,15 +611,18 @@ export function apply(ctx) {
             handle = await persistence.open(id, 'read')
             const inherited = handle.inheritedEventCount || 0
             let readLimit = FINGERPRINT_EVENTS_CAP
-            if (!snap.header.isSeeded && targetBoundaries && targetBoundaries.size > 0) {
-              let maxB = 0
+            if (targetBoundaries && targetBoundaries.size > 0) {
+              let maxB = inherited > 0 ? inherited - 1 : 0
               for (const b of targetBoundaries) if (b > maxB) maxB = b
               readLimit = Math.min(FINGERPRINT_EVENTS_CAP, maxB + 2)
-            } else if (snap.header.isSeeded && inherited > 0 && (!targetBoundaries || targetBoundaries.size === 0)) {
+            } else if (snap.header.isSeeded && inherited > 0) {
               readLimit = Math.min(FINGERPRINT_EVENTS_CAP, inherited + 2)
             }
             const readResult = await handle.read(0, readLimit)
             const events = readResult && Array.isArray(readResult.events) ? readResult.events : []
+            const totalEventCount = typeof snap.eventCount === 'number' && snap.eventCount > events.length
+              ? snap.eventCount
+              : events.length
             store.fingerprints[id] = buildSessionFingerprint(
               id,
               handle.header || snap.header,
@@ -536,6 +630,7 @@ export function apply(ctx) {
               inherited,
               events,
               targetBoundaries,
+              totalEventCount,
             )
           } catch {
             // Ignore corrupt or transiently unavailable sessions.
@@ -550,16 +645,15 @@ export function apply(ctx) {
           }
         }
 
-        // Pass 1: seeded sessions needing inference.
+        // Pass 1: read seeded sessions needing prefix inference.
         if (persistence && seededToRead.length > 0) {
           await mapWithConcurrency(seededToRead, MAX_READ_CONCURRENCY, ({ id, snap }) =>
             readOneSession(id, snap, null),
           )
         }
 
-        // Collect all needed fork boundaries & relevant cwds from all seeded sessions needing prefix matching.
+        // Collect all needed fork boundaries from all seeded sessions needing prefix matching.
         const neededBoundaries = new Set()
-        const seededCwds = new Set()
         let latestSeededCreatedAt = 0
         for (const fp of Object.values(store.fingerprints)) {
           if (!fp || fp.origin === 'subagent' || !fp.isSeeded) continue
@@ -567,56 +661,66 @@ export function apply(ctx) {
           if (fp.headerParentSession && seenIds.has(fp.headerParentSession)) continue
           if (fp.inheritedBoundary >= 0) {
             neededBoundaries.add(fp.inheritedBoundary)
-            if (fp.cwd) seededCwds.add(fp.cwd)
             if (fp.createdAt > latestSeededCreatedAt) latestSeededCreatedAt = fp.createdAt
           }
         }
 
-        // Pass 2: only read candidate parents that could plausibly match one of the needed boundaries.
-        if (persistence && neededBoundaries.size > 0) {
-          const filteredCandidates = candidatePool.filter(({ id, snap }) => {
-            if (snap.header.createdAt > latestSeededCreatedAt + 2000) return false
-            if (seededCwds.size > 0 && snap.header.cwd && !seededCwds.has(snap.header.cwd)) {
-              // Still allow if eventCount >= minBoundary just in case cwd changed, only skip if cached & unchanged
-            }
-            const existing = store.fingerprints[id]
-            if (!force && existing && existing.revision === String(snap.revision ?? '') && existing.prefixHashes) {
-              // Check if existing already has all needed boundaries within its eventCount.
-              let missing = false
+        // Pass 2: check ALL valid snapshots (including previously cached ones!) and live sessions
+        // for any missing boundary hashes needed to match seeded children.
+        if (neededBoundaries.size > 0) {
+          // Live sessions: recompute in memory with neededBoundaries if any boundary is missing.
+          for (const [id, liveSession] of liveById.entries()) {
+            const fp = store.fingerprints[id]
+            const events = typeof liveSession.snapshotEvents === 'function' ? liveSession.snapshotEvents() : []
+            let missing = !fp || !fp.firstEventHash
+            if (!missing) {
               for (const b of neededBoundaries) {
-                if (b < existing.eventCount && existing.prefixHashes[String(b)] === undefined) {
+                if (b < events.length && fp.prefixHashes[String(b)] === undefined) {
                   missing = true
                   break
                 }
               }
-              if (!missing) return false
             }
-            return true
-          })
-
-          // Also ensure seeded sessions that could be parents of deeper forks have hashes at deeper boundaries.
-          for (const { id, snap } of seededToRead) {
-            const fp = store.fingerprints[id]
-            if (!fp) continue
-            let needsDeeper = false
-            for (const b of neededBoundaries) {
-              if (b > fp.inheritedBoundary && b < fp.eventCount && fp.prefixHashes[String(b)] === undefined) {
-                needsDeeper = true
-                break
-              }
+            if (missing) {
+              store.fingerprints[id] = buildSessionFingerprint(
+                id,
+                liveSession.header,
+                `live:${events.length}`,
+                liveSession.inheritedEventCount || 0,
+                events,
+                neededBoundaries,
+                events.length,
+              )
             }
-            if (needsDeeper) filteredCandidates.push({ id, snap })
           }
 
-          if (filteredCandidates.length > 0) {
-            await mapWithConcurrency(filteredCandidates, MAX_READ_CONCURRENCY, ({ id, snap }) =>
-              readOneSession(id, snap, neededBoundaries),
-            )
+          if (persistence) {
+            const candidatesToRead = allValidSnapshots.filter(({ id, snap }) => {
+              if ((snap.header.createdAt || 0) > latestSeededCreatedAt + 2000) return false
+              const rev = String(snap.revision ?? '')
+              const existing = store.fingerprints[id]
+              if (force || !existing || existing.revision !== rev || !existing.firstEventHash) {
+                return true
+              }
+              const knownCount = Math.max(existing.eventCount || 0, snap.eventCount || 0)
+              for (const b of neededBoundaries) {
+                if (b < knownCount && existing.prefixHashes[String(b)] === undefined) {
+                  return true
+                }
+              }
+              return false
+            })
+
+            if (candidatesToRead.length > 0) {
+              await mapWithConcurrency(candidatesToRead, MAX_READ_CONCURRENCY, ({ id, snap }) =>
+                readOneSession(id, snap, neededBoundaries),
+              )
+            }
           }
         }
 
         // Ensure header-only metadata is present for any remaining non-candidate sessions (without reading their logs).
-        for (const { id, snap } of candidatePool) {
+        for (const { id, snap } of allValidSnapshots) {
           if (!store.fingerprints[id]) {
             store.fingerprints[id] = {
               sessionId: id,
@@ -643,7 +747,7 @@ export function apply(ctx) {
           }
         }
 
-        store.inferred = inferHistoricalLineage(store.fingerprints, store.explicit)
+        store.inferred = sanitizeRecordMap(inferHistoricalLineage(store.fingerprints, store.explicit))
         lastScanAt = Date.now()
         scheduleSave()
         broadcastUpdate()
@@ -653,17 +757,25 @@ export function apply(ctx) {
       }
     })()
 
-    return scanPromise
+    const result = await scanPromise
+    if (pendingForceRescan) {
+      pendingForceRescan = false
+      return scanAllSessions({ force: true })
+    }
+    return result
   }
 
-  // 1. Intercept sessionController.fork to record exact fork parent immediately at fork time!
-  const controller = ctx.get('sessionController')
-  if (controller && typeof controller.fork === 'function') {
-    const originalFork = controller.fork.bind(controller)
+  // 1. Intercept sessionController.fork whenever the service becomes ready (independent of load order).
+  ctx.inject(['sessionController'], (scopedCtx) => {
+    const controller = scopedCtx.sessionController
+    if (!controller || typeof controller.fork !== 'function') return
+    const hadOwn = Object.prototype.hasOwnProperty.call(controller, 'fork')
+    const originalProp = controller.fork
+    const originalFork = originalProp.bind(controller)
     const wrappedFork = async function wrappedFork(request) {
       const result = await originalFork(request)
       try {
-        if (result && result.sessionId && request && request.sessionId) {
+        if (result && isSafeKey(result.sessionId) && request && isSafeKey(request.sessionId)) {
           await ensureInitialized()
           store.explicit[result.sessionId] = {
             parentId: request.sessionId,
@@ -681,12 +793,13 @@ export function apply(ctx) {
       return result
     }
     controller.fork = wrappedFork
-    ctx.effect(() => () => {
+    scopedCtx.effect(() => () => {
       if (controller.fork === wrappedFork) {
-        controller.fork = originalFork
+        if (hadOwn) controller.fork = originalProp
+        else delete controller.fork
       }
     })
-  }
+  })
 
   // 2. Listen to session/created so newly created / forked sessions trigger incremental inference.
   let incrementalTimer = null
@@ -732,14 +845,15 @@ export function apply(ctx) {
           const body = await readJsonBody(req)
           const childId = typeof body.childId === 'string' ? body.childId.trim() : ''
           const parentId = body.parentId === null ? null : (typeof body.parentId === 'string' ? body.parentId.trim() : '')
-          const source = typeof body.source === 'string' ? body.source : 'manual'
-          if (!childId) {
-            sendJson(res, 400, { error: 'childId is required' })
+          const rawSource = typeof body.source === 'string' ? body.source : 'manual'
+          const source = ALLOWED_LINK_SOURCES.has(rawSource) ? rawSource : 'manual'
+          if (!isSafeKey(childId)) {
+            sendJson(res, 400, { error: 'childId must be a valid session id' })
             return
           }
           if (parentId !== null) {
-            if (!parentId) {
-              sendJson(res, 400, { error: 'parentId must be a non-empty string or null' })
+            if (!isSafeKey(parentId)) {
+              sendJson(res, 400, { error: 'parentId must be a valid session id or null' })
               return
             }
             const merged = buildMergedEdges()
@@ -748,10 +862,16 @@ export function apply(ctx) {
               return
             }
           }
+          const existingExplicit = store.explicit[childId]
+          const preservedForkAtSeq = typeof body.forkAtSeq === 'number'
+            ? body.forkAtSeq
+            : (existingExplicit && existingExplicit.parentId === parentId && typeof existingExplicit.forkAtSeq === 'number'
+                ? existingExplicit.forkAtSeq
+                : null)
           store.explicit[childId] = {
             parentId,
             source,
-            forkAtSeq: typeof body.forkAtSeq === 'number' ? body.forkAtSeq : null,
+            forkAtSeq: preservedForkAtSeq,
             recordedAt: Date.now(),
             confidence: 1,
           }
@@ -768,25 +888,31 @@ export function apply(ctx) {
             connection: 'keep-alive',
           })
           res.write(`event: lineage\ndata: ${JSON.stringify(buildPayload())}\n\n`)
-          sseClients.add(res)
           const heartbeat = setInterval(() => {
             try {
-              res.write(': ping\n\n')
+              if (res.writableEnded || res.destroyed) {
+                closeSseClient(res)
+              } else {
+                res.write(': ping\n\n')
+              }
             } catch {
-              clearInterval(heartbeat)
-              sseClients.delete(res)
+              closeSseClient(res)
             }
           }, 25000)
-          req.on('close', () => {
-            clearInterval(heartbeat)
-            sseClients.delete(res)
-          })
+          sseClients.set(res, heartbeat)
+          req.on('close', () => { closeSseClient(res) })
+          res.on('error', () => { closeSseClient(res) })
           return
         }
 
         sendJson(res, 404, { error: 'Not found' })
       } catch (err) {
-        sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) })
+        if (!res.headersSent) {
+          const status = err instanceof HttpError ? err.statusCode : 500
+          sendJson(res, status, { error: err instanceof Error ? err.message : String(err) })
+        } else {
+          closeSseClient(res)
+        }
       }
     },
   })
@@ -804,14 +930,10 @@ export function apply(ctx) {
     if (saveTimer) {
       clearTimeout(saveTimer)
       saveTimer = null
-      writeStoreFile(storePath, store).catch(() => {})
+      void flushSave()
     }
-    for (const res of sseClients) {
-      try {
-        res.end()
-      } catch {
-        // Ignore.
-      }
+    for (const res of Array.from(sseClients.keys())) {
+      closeSseClient(res)
     }
     sseClients.clear()
     disposeRoute()
