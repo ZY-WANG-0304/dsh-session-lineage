@@ -399,7 +399,7 @@ export function apply(ctx) {
   let initialized = false
   let initPromise = null
   let scanPromise = null
-  let pendingForceRescan = false
+  let nextForcePromise = null
   let saveTimer = null
   let writeChain = Promise.resolve()
   let lastScanAt = 0
@@ -512,13 +512,15 @@ export function apply(ctx) {
   async function scanAllSessions({ force = false } = {}) {
     await ensureInitialized()
     if (scanPromise) {
-      if (force) pendingForceRescan = true
-      const current = await scanPromise
-      if (pendingForceRescan) {
-        pendingForceRescan = false
-        return scanAllSessions({ force: true })
+      if (!force) return scanPromise
+      if (!nextForcePromise) {
+        const prev = scanPromise
+        nextForcePromise = prev.catch(() => {}).then(() => {
+          nextForcePromise = null
+          return scanAllSessions({ force: true })
+        })
       }
-      return current
+      return nextForcePromise
     }
 
     const persistence = ctx.get('sessionPersistence')
@@ -699,10 +701,12 @@ export function apply(ctx) {
               if ((snap.header.createdAt || 0) > latestSeededCreatedAt + 2000) return false
               const rev = String(snap.revision ?? '')
               const existing = store.fingerprints[id]
-              if (force || !existing || existing.revision !== rev || !existing.firstEventHash) {
+              const knownCount = Math.max(existing?.eventCount || 0, snap.eventCount || 0)
+              if (force || !existing || existing.revision !== rev) {
                 return true
               }
-              const knownCount = Math.max(existing.eventCount || 0, snap.eventCount || 0)
+              if (knownCount === 0) return false
+              if (!existing.firstEventHash) return true
               for (const b of neededBoundaries) {
                 if (b < knownCount && existing.prefixHashes[String(b)] === undefined) {
                   return true
@@ -757,12 +761,7 @@ export function apply(ctx) {
       }
     })()
 
-    const result = await scanPromise
-    if (pendingForceRescan) {
-      pendingForceRescan = false
-      return scanAllSessions({ force: true })
-    }
-    return result
+    return scanPromise
   }
 
   // 1. Intercept sessionController.fork whenever the service becomes ready (independent of load order).

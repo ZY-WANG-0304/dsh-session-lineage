@@ -1499,13 +1499,11 @@ window.__ModuleLoader__.load({
               },
             })
 
-            return h('div', { key: group.key, className: 'wft-group' },
+            return h('div', { key: group.key, className: 'wft-group', role: 'treeitem', 'aria-expanded': wsExpanded },
               h('div', {
                 ...wsTriggerProps,
                 className: 'wft-ws-row',
-                role: 'treeitem',
                 tabIndex: 0,
-                'aria-expanded': wsExpanded,
                 'data-menu-open': wsMenuOpen ? 'true' : 'false',
                 title: group.path || group.label,
                 onClick: () => toggleWsExpanded(group.key, true),
@@ -1680,12 +1678,12 @@ window.__ModuleLoader__.load({
             }
 
             function attach() {
-              // Fast path: if all mounted anchors remain connected in the live DOM, skip expensive queries.
+              // Fast path: if all mounted anchors remain connected and search input is bound (when present), skip full attach.
               if (
                 currentBrowserRoot && currentBrowserRoot.isConnected
                 && toggleMount && toggleMount.isConnected
                 && panelMount && panelMount.isConnected
-                && (!boundInput || boundInput.isConnected)
+                && boundInput && boundInput.isConnected
               ) {
                 return
               }
