@@ -1,6 +1,6 @@
 {
   "name": "@wzy0304/dsh-session-lineage",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Manage session fork lineage as a collapsible file-tree view directly inside the DeepSeek Harness left workspace sidebar.",
   "license": "MIT",
@@ -46,7 +46,7 @@
     "access": "public"
   },
   "engines": {
-    "dsh": ">=0.2.0-alpha.1 <1.0.0"
+    "dsh": ">=0.2.2-rc.3 <0.4.0-0"
   },
   "dsh": {
     "bundle": {

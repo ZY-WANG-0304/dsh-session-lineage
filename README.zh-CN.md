@@ -9,7 +9,7 @@
 将分叉会话收拢为可折叠的树形谱系，自动还原历史 Fork 血缘，一键归档整棵探索分支，同时保持对原生工作区栏的极低侵入。
 
 [![npm version](https://img.shields.io/npm/v/@wzy0304/dsh-session-lineage?style=flat-square&color=2563EB)](https://www.npmjs.com/package/@wzy0304/dsh-session-lineage)
-[![DSH compatibility](https://img.shields.io/badge/DSH-%3E%3D0.2.0--alpha.1%20%3C1.0.0-0EA5E9?style=flat-square)](https://github.com/deepseek-ai)
+[![DSH compatibility](https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.3%20%3C0.4.0--0-0EA5E9?style=flat-square)](https://github.com/deepseek-ai)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
@@ -148,6 +148,6 @@ dsh plugin --profile <你的profile名> add link:/path/to/dsh-session-lineage
 
 ## 兼容性与许可
 
-- **支持版本**：DeepSeek Harness `>=0.2.0-alpha.1 <1.0.0`
+- **支持版本**：DeepSeek Harness `>=0.2.2-rc.3 <0.4.0-0`（已在 `0.2.2-rc.3` 与 `0.3.0-rc.1` 实机验证通过）
 - **界面语言**：简体中文（`zh`）、English（`en`）
 - **开源协议**：[MIT](./LICENSE) © [ZY-WANG-0304](https://github.com/ZY-WANG-0304)

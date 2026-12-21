@@ -9,7 +9,7 @@
 Organize forked conversations into collapsible branch trees, recover historical fork relationships automatically, and archive entire exploration subtrees in one click — without replacing the native sidebar.
 
 [![npm version](https://img.shields.io/npm/v/@wzy0304/dsh-session-lineage?style=flat-square&color=2563EB)](https://www.npmjs.com/package/@wzy0304/dsh-session-lineage)
-[![DSH compatibility](https://img.shields.io/badge/DSH-%3E%3D0.2.0--alpha.1%20%3C1.0.0-0EA5E9?style=flat-square)](https://github.com/deepseek-ai)
+[![DSH compatibility](https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.3%20%3C0.4.0--0-0EA5E9?style=flat-square)](https://github.com/deepseek-ai)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
@@ -156,7 +156,7 @@ shell.overlay Portal Controller ── GET/POST ──▶ /api/plugins/dsh-sessi
 
 ## Compatibility & Notes
 
-- **Supported DSH range**: `>=0.2.0-alpha.1 <1.0.0`
+- **Supported DSH range**: `>=0.2.2-rc.3 <0.4.0-0` (verified end-to-end on `0.2.2-rc.3` and `0.3.0-rc.1`)
 - **Languages**: English (`en`) and Simplified Chinese (`zh`)
 - **Profile isolation**: Lineage cache and explicit overrides are stored inside each profile's `.plugin-data/dsh-session-lineage/` directory; session discovery follows that profile's configured `sessionPersistence` backend.
 
