@@ -1,14 +1,37 @@
 {
-  "name": "dsh-session-lineage",
+  "name": "@wzy0304/dsh-session-lineage",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
-  "description": "Manage session fork lineage as a collapsible file-tree view directly inside the left workspace sidebar.",
+  "description": "Manage session fork lineage as a collapsible file-tree view directly inside the DeepSeek Harness left workspace sidebar.",
+  "license": "MIT",
+  "author": "ZY-WANG-0304 <ziyang01.wang@xg.auto>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZY-WANG-0304/dsh-session-lineage.git"
+  },
+  "homepage": "https://github.com/ZY-WANG-0304/dsh-session-lineage#readme",
+  "bugs": {
+    "url": "https://github.com/ZY-WANG-0304/dsh-session-lineage/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "cordis",
+    "session",
+    "lineage",
+    "fork",
+    "workspace",
+    "sidebar"
+  ],
+  "icon": "./icon.svg",
+  "main": "./index.js",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
   },
   "files": [
     "index.js",
@@ -16,8 +39,15 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "dsh": ">=0.2.0-alpha.1 <1.0.0"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

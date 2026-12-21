@@ -1,4 +1,4 @@
 - insert:
     - id: dsh-session-lineage
-      name: 'dsh-session-lineage'
+      name: '@wzy0304/dsh-session-lineage'
       config: {}

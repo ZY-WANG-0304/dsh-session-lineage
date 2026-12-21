@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-session-lineage',
+  id: '@wzy0304/dsh-session-lineage',
   factory(require) {
     const React = require('react')
     const ReactDOM = require('react-dom')
