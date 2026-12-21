@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session lineage",
+    "description": "Adds a collapsible file-tree view for session fork lineage inside the left workspace sidebar without replacing the native workspace browser. Automatically records new forks, infers historical fork lineage from shared event prefixes, preserves archived parent placeholders for active branches, and supports archiving an entire fork subtree."
+  }
+}

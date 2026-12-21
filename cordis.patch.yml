@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-session-lineage
+      name: 'dsh-session-lineage'
+      config: {}
