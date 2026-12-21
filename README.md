@@ -1,36 +1,87 @@
-# Session Lineage (`@wzy0304/dsh-session-lineage`)
+<div align="center">
 
-> **会话谱系** — Manage session fork lineage as a collapsible file-tree view directly inside the DeepSeek Harness (DSH) left workspace sidebar.
+<img src="./icon.svg" alt="Session Lineage" width="72" height="72" />
 
-English | [中文说明](#中文说明)
+# Session Lineage
+
+**File-tree fork management for the DeepSeek Harness workspace sidebar.**
+
+Organize forked conversations into collapsible branch trees, recover historical fork relationships automatically, and archive entire exploration subtrees in one click — without replacing the native sidebar.
+
+[![npm version](https://img.shields.io/npm/v/@wzy0304/dsh-session-lineage?style=flat-square&color=2563EB)](https://www.npmjs.com/package/@wzy0304/dsh-session-lineage)
+[![DSH compatibility](https://img.shields.io/badge/DSH-%3E%3D0.2.0--alpha.1%20%3C1.0.0-0EA5E9?style=flat-square)](https://github.com/deepseek-ai)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
+
+[English](./README.md) · [简体中文](./README.zh-CN.md)
+
+</div>
 
 ---
 
-## Highlights
+## Why Session Lineage?
 
-- **Non-invasive sidebar integration** — Never shadows or replaces the `sidebar.workspaces` singleton slot. Keeps the native workspace header, search bar, view options menu, add-workspace button, dialogs, and other sidebar plugins fully intact.
-- **File-tree fork hierarchy** — Adds a **Session lineage** toggle button right next to the native **View options** button. When enabled, forked sessions are nested under their parent with clean tree guide lines (`├` / `│` / `└`, drawn only for fork subtrees), expand/collapse twisties, and `+N` collapsed branch count badges.
-- **Real-time recording + historical inference** —
-  - Intercepts `sessionController.fork` on the Host to immediately record exact parent-child edges and `forkAtSeq`.
-  - Automatically infers historical fork trees (including multi-level forks `A → B → C`) via a fast two-pass event-prefix fingerprint scan across `session/end-seed` boundaries with cycle protection.
-- **Workflow-friendly branch management** —
-  - **Archived parent placeholder shells**: when a parent session is archived while child branches remain active, the parent stays as a subtle gray placeholder so the tree never breaks.
-  - **Single-session & whole-subtree archiving**: preserves individual session archive/restore alongside an independent **Archive entire branch subtree** action with a confirmation modal (`Esc` to cancel).
-  - **Quick row fork & native menus**: hover any session row for one-click Fork, Archive, Archive subtree, and native `...` / right-click context menus (Pin, Rename, Fork, Copy Session ID, Open in app, Archive, plus any third-party menu items).
-- **Native search, icons, and theming** — Uses the native top search bar seamlessly (auto-yields to native search results when typing and returns on clear), reuses DSH native UI icons with inline SVG fallbacks, and styles exclusively with `--dsw-alias-*` / `--dsh-sidebar-*` tokens so light/dark modes and third-party theme plugins work automatically.
-- **Focused scope** — Tracks ordinary session forks only; subagent sessions (`origin === 'subagent'`) are automatically excluded.
+When you fork a DeepSeek Harness session to explore alternative approaches, the native sidebar renders every branch as a flat sibling row. After a few iterations, it becomes hard to tell which conversation branched from which, or to clean up an abandoned exploration tree.
 
-## Installation
+```text
+Native flat list                            Session Lineage view
+──────────────────────────────────────      ──────────────────────────────────────
+📁 acme-web-app                             📁 acme-web-app
+  Refactor OAuth2 login & token refresh       ∨ Refactor OAuth2 login & token refresh
+  Option A: HttpOnly cookie rotation            ├─ ∨ Option A: HttpOnly cookie rotation
+  Add concurrent refresh lock & tests           │    ├─ Add concurrent refresh lock & tests
+  Stress-test token expiry edge cases           │    └─ Stress-test token expiry edge cases
+  Option B: BFF gateway session store           └─ > Option B: BFF gateway session store  +2
+  Debug CI build cache misses                 Debug CI build cache misses
+```
 
-### Via DSH CLI
+**Session Lineage** brings a clean, IDE-style file tree directly into the existing left workspace panel — while leaving the native sidebar, search bar, view options, and every other sidebar plugin completely intact.
+
+---
+
+## Preview
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./docs/assets/lineage-tree-light.png" alt="Session Lineage light theme" width="260" /><br />
+      <sub><b>Light Theme · Collapsible Fork Tree</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./docs/assets/lineage-tree-dark.png" alt="Session Lineage dark theme" width="260" /><br />
+      <sub><b>Dark Theme · Automatic Host Tokens</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./docs/assets/session-context-menu.png" alt="Native context menu and row actions" width="260" /><br />
+      <sub><b>Native Context Menu · Quick Fork & Subtree Archive</b></sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Key Features
+
+| Capability | Description |
+| --- | --- |
+| **Zero-shadowing sidebar integration** | Never replaces the `sidebar.workspaces` singleton slot. Injects a toggle right beside **View options** and yields automatically whenever you type in the native search bar. |
+| **Real-time fork tracking** | Intercepts `sessionController.fork` on the Host to durably record the exact parent session and `forkAtSeq` at fork time. |
+| **Automatic historical inference** | Recovers pre-existing fork trees (including multi-level `A → B → C` chains) via a fast two-pass event-prefix fingerprint scan across `session/end-seed` boundaries, with cycle protection. |
+| **Archived parent placeholders** | When an ancestor session is archived while descendant branches are still active, the parent remains as a subtle gray placeholder shell so your tree structure never collapses. |
+| **Single & whole-subtree archive** | Keep one-click single-session archive/restore, plus an independent **Archive entire branch subtree** action with a keyboard-accessible (`Esc`) confirmation dialog. |
+| **Native menus, icons & themes** | Reuses DSH's native `workspace` & `session` context menus (`...` and right-click), native UI icons, and `--dsw-alias-*` / `--dsh-sidebar-*` tokens so any light/dark or third-party theme works out of the box. |
+| **Ordinary forks only** | Focused purely on user-facing session forks; subagent sessions (`origin === 'subagent'`) are automatically excluded. |
+
+---
+
+## Quick Start
+
+### Install via DSH CLI
 
 ```bash
 dsh plugin --profile <your-profile> add @wzy0304/dsh-session-lineage
 ```
 
-### Or via profile `package.json`
-
-Add `@wzy0304/dsh-session-lineage` to `dependencies` and `dsh.profile.bundles` in your profile's `package.json`:
+### Or configure in your profile's `package.json`
 
 ```json
 {
@@ -49,69 +100,66 @@ Add `@wzy0304/dsh-session-lineage` to `dependencies` and `dsh.profile.bundles` i
 }
 ```
 
-### Local development install
+### Local development
 
 ```bash
+git clone https://github.com/ZY-WANG-0304/dsh-session-lineage.git
 dsh plugin --profile <your-profile> add link:/path/to/dsh-session-lineage
 ```
 
-## Usage
+---
 
-1. Click the **branch icon** next to **View options** in the left workspace header to toggle between the native workspace list and **Session lineage** view.
-2. Use the centered compact action bar to:
-   - **Expand all** / **Collapse all** branches
-   - **Show / Hide archived** sessions (also synced with the native **View options → Filter** setting, including **Archived only**)
-   - **Rescan history** to force a full historical prefix re-inference
-3. Hover any session row to:
-   - Open the native **`...` context menu** (or right-click anywhere on the row)
-   - Click the **Fork** button to branch directly from that session
-   - Click **Archive session** (single) or **Archive entire branch subtree** (batch with confirmation)
-   - Detach a branch back to top level via right-click → **Detach from parent**
+## Everyday Workflow
 
-## Compatibility & Storage
-
-| Item | Details |
-| --- | --- |
-| **DSH version** | `>=0.2.0-alpha.1 <1.0.0` |
-| **Locales** | English (`en`), Simplified Chinese (`zh`) |
-| **Per-profile storage** | `${DSH_PROFILE_DIR}/.plugin-data/dsh-session-lineage/lineage.json` |
-
-## HTTP API
-
-Exposed under DSH's authenticated web server:
-
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/api/plugins/dsh-session-lineage/lineage` | Return merged fork edges (explicit + inferred) and scan metadata |
-| `POST` | `/api/plugins/dsh-session-lineage/rescan` | Run incremental scan (`?force=1` for full force rescan) |
-| `POST` | `/api/plugins/dsh-session-lineage/link` | Set or detach (`parentId: null`) an explicit parent-child link with cycle validation |
-| `GET` | `/api/plugins/dsh-session-lineage/events` | Server-Sent Events (`event: lineage`) stream for live updates |
+1. **Toggle view** — Click the branch icon beside **View options** in the workspace header to switch between the native list and **Session lineage**.
+2. **Navigate & fold** — Click any parent chevron to fold/unfold a branch (`+N` badge shows hidden descendants), or use the centered bar to **Expand all**, **Collapse all**, **Show / Hide archived**, or **Rescan history**.
+3. **Act on any row** — Hover a session to access:
+   - **`...`** — Full native context menu (Pin, Rename, Fork, Copy Session ID, Open in app, Archive, plus third-party actions)
+   - **Fork** — Branch directly from this session and auto-expand the new child underneath
+   - **Archive** — Archive only this session (turns into a gray placeholder if active children remain)
+   - **Archive subtree** — Batch-archive this node and all active descendants after confirmation
+   - **Detach from parent** — Right-click a child row to promote it back to top level
+4. **Search seamlessly** — Start typing in the native top search bar at any time; Session Lineage yields to native full-text search results and returns automatically when cleared.
 
 ---
 
-## 中文说明
+## How Lineage Resolution Works
 
-**会话谱系（`@wzy0304/dsh-session-lineage`）** 是一款面向 DeepSeek Harness（DSH）的左侧工作区增强插件，以类似文件树的方式管理普通会话之间的 Fork 血缘关系。
+Session Lineage combines three sources in priority order, persisted per profile under `${DSH_PROFILE_DIR}/.plugin-data/dsh-session-lineage/lineage.json`:
 
-### 核心特性
+1. **Explicit records** (`runtime-fork` / `manual`) — Captured immediately when a fork runs or when a user detaches/links a branch.
+2. **Header lineage** (`header`) — Legacy ordinary forks that still carry `header.parentSession`.
+3. **Prefix inference** (`prefix-match`) — A two-pass scanner reads `isSeeded` sessions to locate exact `session/end-seed` boundaries, then fingerprints candidate ancestors using lightweight event metadata (`type | time | id`) — avoiding expensive full-payload hashing and completing incremental rescans in milliseconds.
 
-- **极低侵入设计**：不接管 `sidebar.workspaces` 单例槽位，保留原生工作区标题栏、搜索框、视图选项、新建工作区及其他插件在左侧工作区区域的所有扩展。
-- **文件树式分叉谱系**：在工作区标题栏「视图选项」右侧提供「会话谱系」一键切换按钮；开启后按工作区以树形结构展示会话分叉层级，仅对 Fork 子树绘制连接引导线，支持分支展开/折叠及 `+N` 分支数角标。
-- **实时记录 + 历史自动反推**：
-  - Host 侧实时拦截 `sessionController.fork`，精确记录新 Fork 的父子关系与分叉位置；
-  - 对历史已存在的 Fork 会话，通过两阶段轻量事件前缀指纹比对（含 `session/end-seed` 边界）自动还原多级分叉树，并内置防环检测。
-- **贴合日常工作流的细节**：
-  - **已归档父节点占位壳子**：隐藏已归档时，若父会话已归档但下属仍有活跃分支，保留灰色占位壳子以维持谱系完整；
-  - **单会话归档与整棵子树归档并存**：既保留原版单会话归档/恢复，又为含活跃子分支的父节点提供独立的「归档整棵分支子树」按钮与确认弹窗（支持 `Esc` 关闭）；
-  - **复用原版交互与主题**：完整复用原生右键菜单、`...` 上下文菜单、原生顶部搜索与原生 DSH 图标，全面使用 `--dsw-alias-*` / `--dsh-sidebar-*` 主题变量，自动适配深浅模式与第三方主题插件。
-- **聚焦普通会话分叉**：自动过滤 `origin === 'subagent'` 的子 Agent 会话。
+---
 
-### 安装方式
+## Architecture & HTTP API
 
-```bash
-dsh plugin --profile <你的profile名> add @wzy0304/dsh-session-lineage
+```text
+Browser (client.js)                             Host (index.js)
+───────────────────                             ───────────────
+shell.overlay Portal Controller ── GET/POST ──▶ /api/plugins/dsh-session-lineage/*
+  ├─ Header toggle beside View options          ├─ ctx.inject(['sessionController']) fork hook
+  ├─ Collapsible file-tree panel                ├─ Two-pass prefix fingerprint inference
+  ├─ Native contextMenu & search handoff        ├─ Serialized per-profile lineage.json store
+  └─ Live SSE subscription ◀───── EventSource ──└─ Real-time SSE broadcast (/events)
 ```
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/plugins/dsh-session-lineage/lineage` | Fetch merged lineage edges (explicit + inferred) and scan status |
+| `POST` | `/api/plugins/dsh-session-lineage/rescan` | Trigger incremental rescan (`?force=1` for full force rescan) |
+| `POST` | `/api/plugins/dsh-session-lineage/link` | Create or detach (`parentId: null`) an explicit parent edge with cycle validation |
+| `GET` | `/api/plugins/dsh-session-lineage/events` | Server-Sent Events (`event: lineage`) stream for real-time UI sync |
+
+---
+
+## Compatibility & Notes
+
+- **Supported DSH range**: `>=0.2.0-alpha.1 <1.0.0`
+- **Languages**: English (`en`) and Simplified Chinese (`zh`)
+- **Profile isolation**: Lineage cache and explicit overrides are stored inside each profile's `.plugin-data/dsh-session-lineage/` directory; session discovery follows that profile's configured `sessionPersistence` backend.
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](./LICENSE) © [ZY-WANG-0304](https://github.com/ZY-WANG-0304)
