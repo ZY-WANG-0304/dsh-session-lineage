@@ -9,7 +9,7 @@
 将分叉会话收拢为可折叠的树形谱系，自动还原历史 Fork 血缘，一键归档整棵探索分支，同时保持对原生工作区栏的极低侵入。
 
 [![npm version](https://img.shields.io/npm/v/@wzy0304/dsh-session-lineage?style=flat-square&color=2563EB)](https://www.npmjs.com/package/@wzy0304/dsh-session-lineage)
-[![DSH compatibility](https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.3%20%3C0.4.0--0-0EA5E9?style=flat-square)](https://github.com/deepseek-ai)
+[![DSH compatibility](https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.3%20%3C0.4.0--0%20%7C%7C%20%3E%3D0.4.0--rc.1%20%3C0.5.0--0-0EA5E9?style=flat-square)](https://github.com/deepseek-ai)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
@@ -64,7 +64,7 @@
 | 能力 | 说明 |
 | --- | --- |
 | **零槽位接管，极低侵入** | 不覆盖 `sidebar.workspaces` 单例槽位；仅在「视图选项」右侧添加一个切换图标，使用原生搜索时自动让位并在清空后无感恢复。 |
-| **实时精确记录新 Fork** | Host 侧通过 `ctx.inject(['sessionController'])` 拦截 `fork`，实时持久化精确的父子关系与 `forkAtSeq`。 |
+| **实时精确记录新 Fork** | 监听 `fork` 和 0.4 的 `forkSession`。成功后记录父会话，仅在指定精确切点时记录序号。保留 Rewind 子会话，排除侧聊和子 Agent。 |
 | **自动反推历史 Fork 树** | 针对插件安装前已存在的历史分叉（支持 `A → B → C` 多级嵌套），通过两阶段轻量事件前缀指纹比对（含 `session/end-seed` 边界）自动还原谱系并防止成环。 |
 | **已归档父节点灰色占位壳子** | 在隐藏已归档模式下，如果父会话已归档但下属仍有活跃子分支，父节点会以灰色占位壳子保留，维持树形结构完整不散落。 |
 | **单会话归档与整棵子树归档并存** | 保留原版单会话归档/恢复，同时为带活跃子分支的父节点提供独立的「归档整棵分支子树」按钮与确认弹窗（支持 `Esc` 关闭）。 |
@@ -148,6 +148,6 @@ dsh plugin --profile <你的profile名> add link:/path/to/dsh-session-lineage
 
 ## 兼容性与许可
 
-- **支持版本**：DeepSeek Harness `>=0.2.2-rc.3 <0.4.0-0`（已在 `0.2.2-rc.3` 与 `0.3.0-rc.1` 实机验证通过）
+- **支持版本**：DeepSeek Harness `>=0.2.2-rc.3 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0`（已在 `0.2.2-rc.3` 与 `0.3.0-rc.1` 实机验证通过）。另在 `0.4.0-rc.1` Web 环境验证了多级分叉、重启恢复、无缓存历史重建和树形折叠展开。
 - **界面语言**：简体中文（`zh`）、English（`en`）
 - **开源协议**：[MIT](./LICENSE) © [ZY-WANG-0304](https://github.com/ZY-WANG-0304)

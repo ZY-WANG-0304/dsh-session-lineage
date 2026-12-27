@@ -9,7 +9,7 @@
 Organize forked conversations into collapsible branch trees, recover historical fork relationships automatically, and archive entire exploration subtrees in one click — without replacing the native sidebar.
 
 [![npm version](https://img.shields.io/npm/v/@wzy0304/dsh-session-lineage?style=flat-square&color=2563EB)](https://www.npmjs.com/package/@wzy0304/dsh-session-lineage)
-[![DSH compatibility](https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.3%20%3C0.4.0--0-0EA5E9?style=flat-square)](https://github.com/deepseek-ai)
+[![DSH compatibility](https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.3%20%3C0.4.0--0%20%7C%7C%20%3E%3D0.4.0--rc.1%20%3C0.5.0--0-0EA5E9?style=flat-square)](https://github.com/deepseek-ai)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](./LICENSE)
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
@@ -64,7 +64,7 @@ Native flat list                            Session Lineage view
 | Capability | Description |
 | --- | --- |
 | **Zero-shadowing sidebar integration** | Never replaces the `sidebar.workspaces` singleton slot. Injects a toggle right beside **View options** and yields automatically whenever you type in the native search bar. |
-| **Real-time fork tracking** | Intercepts `sessionController.fork` on the Host to durably record the exact parent session and `forkAtSeq` at fork time. |
+| **Real-time fork tracking** | Tracks `fork` and, on DSH 0.4, `forkSession`. Records the parent after success and the sequence for exact cuts. Includes rewind children and excludes side conversations and subagents. |
 | **Automatic historical inference** | Recovers pre-existing fork trees (including multi-level `A → B → C` chains) via a fast two-pass event-prefix fingerprint scan across `session/end-seed` boundaries, with cycle protection. |
 | **Archived parent placeholders** | When an ancestor session is archived while descendant branches are still active, the parent remains as a subtle gray placeholder shell so your tree structure never collapses. |
 | **Single & whole-subtree archive** | Keep one-click single-session archive/restore, plus an independent **Archive entire branch subtree** action with a keyboard-accessible (`Esc`) confirmation dialog. |
@@ -156,7 +156,7 @@ shell.overlay Portal Controller ── GET/POST ──▶ /api/plugins/dsh-sessi
 
 ## Compatibility & Notes
 
-- **Supported DSH range**: `>=0.2.2-rc.3 <0.4.0-0` (verified end-to-end on `0.2.2-rc.3` and `0.3.0-rc.1`)
+- **Supported DSH range**: `>=0.2.2-rc.3 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0` (verified end-to-end on `0.2.2-rc.3` and `0.3.0-rc.1`). On `0.4.0-rc.1`, the Web profile was tested for nested forks, restart recovery, history reconstruction without a cache, and tree collapse and expansion.
 - **Languages**: English (`en`) and Simplified Chinese (`zh`)
 - **Profile isolation**: Lineage cache and explicit overrides are stored inside each profile's `.plugin-data/dsh-session-lineage/` directory; session discovery follows that profile's configured `sessionPersistence` backend.
 

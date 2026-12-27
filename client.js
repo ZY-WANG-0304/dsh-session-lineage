@@ -1231,7 +1231,7 @@ window.__ModuleLoader__.load({
 
           function mapSessionSummary(summary) {
             if (!summary) return null
-            if (summary.origin === 'subagent') return null
+            if (summary.origin === 'subagent' || summary.origin === 'side') return null
             const isArchived = archivedSet.has(summary.id)
             if (summary.blank && summary.id !== currentId) return null
             const st = statuses?.get ? statuses.get(summary.id) : undefined
