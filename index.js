@@ -409,6 +409,7 @@ export function apply(ctx) {
   let initPromise = null
   let scanPromise = null
   let nextForcePromise = null
+  let disposed = false
   let saveTimer = null
   let writeChain = Promise.resolve()
   let lastScanAt = 0
@@ -430,7 +431,7 @@ export function apply(ctx) {
   }
 
   function scheduleSave() {
-    if (saveTimer) return
+    if (disposed || saveTimer) return
     saveTimer = setTimeout(() => {
       saveTimer = null
       void flushSave()
@@ -774,11 +775,11 @@ export function apply(ctx) {
   }
 
   async function recordFork(parentId, result, atSeq, origin) {
-    if (isHiddenOrigin(origin) || !isSafeKey(parentId) || !isSafeKey(result?.sessionId)) return
+    if (disposed || isHiddenOrigin(origin) || !isSafeKey(parentId) || !isSafeKey(result?.sessionId)) return
     try {
       await ensureInitialized()
       // Keep manual overrides and avoid duplicate notifications if the host delegates.
-      if (store.explicit[result.sessionId]) return
+      if (disposed || store.explicit[result.sessionId]) return
       store.explicit[result.sessionId] = {
         parentId,
         source: 'runtime-fork',
@@ -951,6 +952,8 @@ export function apply(ctx) {
   }, 500)
 
   ctx.effect(() => () => {
+    // Flush already queued changes, but reject new writes from in-flight callbacks.
+    disposed = true
     clearTimeout(startupTimer)
     if (incrementalTimer) clearTimeout(incrementalTimer)
     if (saveTimer) {

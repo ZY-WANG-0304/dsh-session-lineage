@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -9,6 +9,17 @@ async function mount(t, controller, snapshots = [], live = []) {
   const dir = await mkdtemp(join(tmpdir(), 'lineage-'))
   const old = process.env.DSH_PROFILE_DIR
   process.env.DSH_PROFILE_DIR = dir
+  const instance = startPlugin(controller, snapshots, live)
+  t.after(async () => {
+    await instance.dispose()
+    if (old === undefined) delete process.env.DSH_PROFILE_DIR
+    else process.env.DSH_PROFILE_DIR = old
+    await rm(dir, { recursive: true, force: true })
+  })
+  return instance
+}
+
+function startPlugin(controller, snapshots = [], live = []) {
   const cleanup = []
   let handler
   const ctx = {
@@ -23,13 +34,10 @@ async function mount(t, controller, snapshots = [], live = []) {
     webServer: { register(route) { handler = route.handler; return () => {} } },
   }
   apply(ctx)
-  t.after(async () => {
-    for (const dispose of cleanup.reverse()) await dispose()
-    if (old === undefined) delete process.env.DSH_PROFILE_DIR
-    else process.env.DSH_PROFILE_DIR = old
-    await rm(dir, { recursive: true, force: true })
-  })
-  return async () => {
+  async function dispose() {
+    while (cleanup.length) await cleanup.pop()()
+  }
+  async function read() {
     let payload
     await handler({ url: '/api/plugins/dsh-session-lineage/lineage' }, {
       writeHead(status) { assert.equal(status, 200) },
@@ -37,11 +45,12 @@ async function mount(t, controller, snapshots = [], live = []) {
     })
     return payload
   }
+  return { read, dispose }
 }
 
 test('legacy controller records exact zero, skips side conversations and restores prototype', async t => {
   const controller = Object.create({ async fork(req) { return { sessionId: req.origin || 'child' } } })
-  const read = await mount(t, controller)
+  const { read } = await mount(t, controller)
   t.after(() => assert.equal(Object.hasOwn(controller, 'fork'), false))
   await controller.fork({ sessionId: 'root', atSeq: 0 })
   await controller.fork({ sessionId: 'root', origin: 'side' })
@@ -60,7 +69,7 @@ test('0.4 public entry points preserve plans and isolate concurrent forks', asyn
     },
   }
   const original = controller.forkSession
-  const read = await mount(t, controller)
+  const { read } = await mount(t, controller)
   t.after(() => assert.equal(controller.forkSession, original))
   let calls = 0
   await controller.fork({ sessionId: 'root' })
@@ -89,7 +98,7 @@ test('cold scan follows rewind headers and skips side and subagent sessions', as
   const snapshots = [undefined, 'side', 'subagent', 'rewind'].map(origin => ({
     header: { id: origin || 'root', origin, isSeeded: !!origin, parentSession: origin && 'root' },
   }))
-  const read = await mount(t, {}, snapshots)
+  const { read } = await mount(t, {}, snapshots)
   const { edges, seededIds } = await read()
   assert.deepEqual(seededIds, ['rewind'])
   assert.equal(edges.rewind.parentId, 'root')
@@ -109,7 +118,7 @@ for (const [scenario, timestamps] of [
       id, header: { id, createdAt, isSeeded: inheritedEventCount > 0 },
       inheritedEventCount, snapshotEvents: () => events,
     })
-    const read = await mount(t, {}, [], [
+    const { read } = await mount(t, {}, [], [
       session('C', c, grandchild, child.length),
       session('B', b, child, root.length),
       session('A', a, root, 0),
@@ -119,3 +128,34 @@ for (const [scenario, timestamps] of [
     assert.equal(edges.C?.parentId, 'B')
   })
 }
+
+test('a fork finishing after reload cannot overwrite the replacement cache', async t => {
+  const controller = {
+    async fork({ sessionId }) { return { sessionId: sessionId + '-child' } },
+    async forkSession(id, plan) {
+      await plan(id)
+      return { sessionId: 'late' }
+    },
+  }
+  const old = await mount(t, controller)
+  await controller.fork({ sessionId: 'before' })
+  const gate = Promise.withResolvers()
+  const pending = controller.forkSession('before', () => gate.promise)
+  await old.dispose()
+
+  const replacement = startPlugin(controller)
+  try {
+    await controller.fork({ sessionId: 'after' })
+  } finally {
+    // Flush immediately so only the old instance can write after this point.
+    await replacement.dispose()
+  }
+  const path = join(process.env.DSH_PROFILE_DIR, '.plugin-data', 'dsh-session-lineage', 'lineage.json')
+  const saved = await readFile(path, 'utf8')
+  assert.deepEqual(Object.keys(JSON.parse(saved).explicit).sort(), ['after-child', 'before-child'])
+  gate.resolve({ cut: { kind: 'exact', seq: 0 } })
+  assert.deepEqual(await pending, { sessionId: 'late' })
+  // Allow the 300 ms debounced write to run if disposal failed to prevent it.
+  await new Promise(resolve => setTimeout(resolve, 450))
+  assert.equal(await readFile(path, 'utf8'), saved)
+})
