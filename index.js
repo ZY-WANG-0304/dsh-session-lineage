@@ -12,6 +12,11 @@ const FINGERPRINT_EVENTS_CAP = 5000
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const ALLOWED_LINK_SOURCES = new Set(['manual', 'runtime-fork'])
 
+// Rewind children remain visible, including their archived ancestors.
+function isHiddenOrigin(origin) {
+  return origin === 'side' || origin === 'subagent'
+}
+
 function isSafeKey(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 256 && !FORBIDDEN_KEYS.has(value)
 }
@@ -325,8 +330,12 @@ function inferHistoricalLineage(fingerprintsMap, explicitMap) {
 
     for (const cand of candidates) {
       if (cand.sessionId === child.sessionId) continue
-      // Parent must have been created earlier (or equal with smaller id if clock skewed slightly).
-      if (cand.createdAt > child.createdAt + 2000) continue
+      // Descendants share the same prefix. Never let a later fork win by list order.
+      if (cand.createdAt > child.createdAt) continue
+      // With equal timestamps, require evidence that the child inherited the
+      // candidate's own seed marker before treating a seeded session as its parent.
+      if (cand.createdAt === child.createdAt && cand.isSeeded &&
+          (cand.inheritedBoundary < 0 || cand.inheritedBoundary >= child.inheritedBoundary)) continue
       // Candidate must have at least as many events as the inherited boundary.
       const candHashAtBoundary = cand.prefixHashes ? cand.prefixHashes[String(child.inheritedBoundary)] : undefined
       if (candHashAtBoundary !== child.inheritedHash) continue
@@ -540,7 +549,7 @@ export function apply(ctx) {
         // Collect live in-memory sessions first so disk reads never overwrite fresher in-memory state.
         if (sessionStore && typeof sessionStore.list === 'function') {
           for (const liveSession of sessionStore.list()) {
-            if (!liveSession || !liveSession.header || liveSession.header.origin === 'subagent') continue
+            if (!liveSession || !liveSession.header || isHiddenOrigin(liveSession.header.origin)) continue
             if (!isSafeKey(liveSession.id)) continue
             seenIds.add(liveSession.id)
             liveById.set(liveSession.id, liveSession)
@@ -551,7 +560,7 @@ export function apply(ctx) {
         for (const snap of snapshots) {
           if (!snap || !snap.header || !isSafeKey(snap.header.id)) continue
           const id = snap.header.id
-          if (snap.header.origin === 'subagent') continue
+          if (isHiddenOrigin(snap.header.origin)) continue
           seenIds.add(id)
 
           if (liveById.has(id)) continue
@@ -698,7 +707,7 @@ export function apply(ctx) {
 
           if (persistence) {
             const candidatesToRead = allValidSnapshots.filter(({ id, snap }) => {
-              if ((snap.header.createdAt || 0) > latestSeededCreatedAt + 2000) return false
+              if ((snap.header.createdAt || 0) > latestSeededCreatedAt) return false
               const rev = String(snap.revision ?? '')
               const existing = store.fingerprints[id]
               const knownCount = Math.max(existing?.eventCount || 0, snap.eventCount || 0)
@@ -764,46 +773,64 @@ export function apply(ctx) {
     return scanPromise
   }
 
-  // 1. Intercept sessionController.fork whenever the service becomes ready (independent of load order).
+  async function recordFork(parentId, result, atSeq, origin) {
+    if (isHiddenOrigin(origin) || !isSafeKey(parentId) || !isSafeKey(result?.sessionId)) return
+    try {
+      await ensureInitialized()
+      // Keep manual overrides and avoid duplicate notifications if the host delegates.
+      if (store.explicit[result.sessionId]) return
+      store.explicit[result.sessionId] = {
+        parentId,
+        source: 'runtime-fork',
+        forkAtSeq: Number.isSafeInteger(atSeq) ? atSeq : null,
+        recordedAt: Date.now(),
+        confidence: 1,
+      }
+      scheduleSave()
+      broadcastUpdate()
+    } catch (err) {
+      console.warn('[dsh-session-lineage] failed to record runtime fork:', err)
+    }
+  }
+
+  // In 0.4 the remote and local entry points independently delegate to commands.
   ctx.inject(['sessionController'], (scopedCtx) => {
     const controller = scopedCtx.sessionController
-    if (!controller || typeof controller.fork !== 'function') return
-    const hadOwn = Object.prototype.hasOwnProperty.call(controller, 'fork')
-    const originalProp = controller.fork
-    const originalFork = originalProp.bind(controller)
-    const wrappedFork = async function wrappedFork(request) {
-      const result = await originalFork(request)
-      try {
-        if (result && isSafeKey(result.sessionId) && request && isSafeKey(request.sessionId)) {
-          await ensureInitialized()
-          store.explicit[result.sessionId] = {
-            parentId: request.sessionId,
-            source: 'runtime-fork',
-            forkAtSeq: typeof request.atSeq === 'number' ? request.atSeq : null,
-            recordedAt: Date.now(),
-            confidence: 1,
-          }
-          scheduleSave()
-          broadcastUpdate()
-        }
-      } catch (err) {
-        console.warn('[dsh-session-lineage] failed to record runtime fork:', err)
-      }
-      return result
+    function intercept(key, wrap) {
+      const original = controller?.[key]
+      if (typeof original !== 'function') return
+      const hadOwn = Object.prototype.hasOwnProperty.call(controller, key)
+      const wrapped = wrap(original.bind(controller))
+      controller[key] = wrapped
+      scopedCtx.effect(() => () => {
+        if (controller[key] !== wrapped) return
+        if (hadOwn) controller[key] = original
+        else delete controller[key]
+      })
     }
-    controller.fork = wrappedFork
-    scopedCtx.effect(() => () => {
-      if (controller.fork === wrappedFork) {
-        if (hadOwn) controller.fork = originalProp
-        else delete controller.fork
-      }
+
+    intercept('fork', (fork) => async (request) => {
+      const result = await fork(request)
+      await recordFork(request.sessionId, result, request.atSeq, request.origin)
+      return result
+    })
+    intercept('forkSession', (forkSession) => async (sessionId, plan) => {
+      // Let the host observe the source and invoke the planner exactly once.
+      let chosen
+      const result = await forkSession(sessionId, async (source) => {
+        chosen = await plan(source)
+        return chosen
+      })
+      const cut = chosen?.cut
+      await recordFork(sessionId, result, cut?.kind === 'exact' ? cut.seq : null, chosen?.meta?.origin)
+      return result
     })
   })
 
   // 2. Listen to session/created so newly created / forked sessions trigger incremental inference.
   let incrementalTimer = null
   ctx.on('session/created', (session) => {
-    if (!session || !session.header || session.header.origin === 'subagent') return
+    if (!session || !session.header || isHiddenOrigin(session.header.origin)) return
     if (session.header.isSeeded) {
       if (incrementalTimer) clearTimeout(incrementalTimer)
       incrementalTimer = setTimeout(() => {
@@ -936,5 +963,6 @@ export function apply(ctx) {
     }
     sseClients.clear()
     disposeRoute()
+    return writeChain
   })
 }
