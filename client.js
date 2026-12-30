@@ -172,6 +172,19 @@ window.__ModuleLoader__.load({
     }
 
     // Prefer native DSH icons from @deepseek-ai/dsh-client-ui-primitives with safe SVG fallbacks.
+    function IconSessionTree() {
+      return h('svg', {
+        width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.2, 'aria-hidden': true,
+      },
+        h('path', { d: 'M2.5 4V11Q2.5 13 4.5 13H5M2.5 8H5.5' }),
+        h('circle', { cx: 2.5, cy: 3, r: 1.35 }),
+        h('circle', { cx: 6.5, cy: 8, r: 1.43, stroke: 'none', fill: 'currentColor' }),
+        h('circle', { cx: 6.5, cy: 13, r: 1.43, stroke: 'none', fill: 'currentColor' }),
+        h('path', { strokeLinecap: 'round', strokeWidth: 1.25, d: 'M6 3H14.5M10 8H14.5M10 13H14.5' }),
+      )
+    }
+
     function IconBranch({ size = 14 }) {
       const Native = NativePrimitives?.IconBranchOutlineRegular
       if (Native) return h(Native, { size, 'aria-hidden': true })
@@ -1121,7 +1134,7 @@ window.__ModuleLoader__.load({
               e.stopPropagation()
               setEnabled(!enabled)
             },
-          }, h(IconBranch, { size: 15 }))
+          }, h(IconSessionTree))
         }
 
         // 4) Fork Tree Panel rendered via Portal right inside the native WorkspaceBrowser container.
