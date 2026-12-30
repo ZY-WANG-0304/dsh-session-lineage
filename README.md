@@ -115,7 +115,7 @@ dsh plugin --profile <your-profile> add link:/path/to/dsh-session-lineage
 2. **Navigate & fold** — Click any parent chevron to fold/unfold a branch (`+N` badge shows hidden descendants), or use the centered bar to **Expand all**, **Collapse all**, **Show / Hide archived**, or **Rescan history**.
 3. **Act on any row** — Hover a session to access:
    - **`...`** — Full native context menu (Pin, Rename, Fork, Copy Session ID, Open in app, Archive, plus third-party actions)
-   - **Fork** — Branch directly from this session and auto-expand the new child underneath
+   - **Pin / Unpin** — Toggle the session pin. Choose **Fork** from the `...` menu.
    - **Archive** — Archive only this session (turns into a gray placeholder if active children remain)
    - **Archive subtree** — Batch-archive this node and all active descendants after confirmation
    - **Detach from parent** — Right-click a child row to promote it back to top level

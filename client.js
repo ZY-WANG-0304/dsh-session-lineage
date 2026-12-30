@@ -33,19 +33,19 @@ window.__ModuleLoader__.load({
         toggleTitleDisable: 'Return to native workspace view',
         modeBadge: 'Session lineage',
         rescan: 'Rescan history',
+        showArchived: 'Show archived',
+        hideArchived: 'Hide archived',
         rescanning: 'Scanning…',
         expandAll: 'Expand all',
         collapseAll: 'Collapse all',
         expandNode: 'Expand branch',
         collapseNode: 'Collapse branch',
-        showArchived: 'Show archived',
-        hideArchived: 'Hide archived',
         defaultWorkspace: 'Default workspace',
         ungrouped: 'Ungrouped',
         newSession: 'New Session',
         untitled: 'Untitled',
         moreActions: 'More actions',
-        forkHere: 'Fork session',
+        pin: 'Pin session', unpin: 'Unpin session', pinned: 'Pinned',
         unlinkParent: 'Detach from parent',
         emptyWorkspace: 'No sessions',
         emptyAll: 'No sessions yet',
@@ -72,19 +72,19 @@ window.__ModuleLoader__.load({
         toggleTitleDisable: '切换回原生工作区视图',
         modeBadge: '会话谱系',
         rescan: '重新扫描历史',
+        showArchived: '显示已归档',
+        hideArchived: '隐藏已归档',
         rescanning: '扫描中…',
         expandAll: '全部展开',
         collapseAll: '全部折叠',
         expandNode: '展开分支',
         collapseNode: '折叠分支',
-        showArchived: '显示已归档',
-        hideArchived: '隐藏已归档',
         defaultWorkspace: '默认工作区',
         ungrouped: '未分组',
         newSession: '新会话',
         untitled: '未命名',
         moreActions: '更多操作',
-        forkHere: '分叉此会话',
+        pin: '置顶会话', unpin: '取消置顶', pinned: '已置顶',
         unlinkParent: '移至顶层（解除父级）',
         emptyWorkspace: '暂无会话',
         emptyAll: '暂无会话',
@@ -203,7 +203,15 @@ window.__ModuleLoader__.load({
       }, icon)
     }
 
-    function IconFolder({ open, active, size = 15 }) {
+    function IconPin({ filled }) {
+      const Native = filled ? NativePrimitives?.IconPinFillRegular : NativePrimitives?.IconPinOutlineRegular
+      if (Native) return h(Native, { size: 14, 'aria-hidden': true })
+      return h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', 'aria-hidden': true },
+        h('path', { d: 'M10 1.6l4.4 4.4-1.8.6-2.3 3 .1 3.5-7.5-7.5 3.5.1 3-2.3zM6.6 9.4l-4.7 4.7',
+          fill: filled ? 'currentColor' : 'none', stroke: 'currentColor', strokeWidth: 1.2, strokeLinejoin: 'round' }))
+    }
+
+    function IconFolder({ open, active, size = 16 }) {
       const Native = open ? NativePrimitives?.IconFolderOpenRegular : NativePrimitives?.IconFolderCloseRegular
       const icon = Native
         ? h(Native, { size, 'aria-hidden': true })
@@ -286,6 +294,19 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function IconArchiveOff({ size = 14 }) {
+      const Native = NativePrimitives?.IconArchiveOffOutlineRegular
+      if (Native) return h(Native, { size, 'aria-hidden': true })
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true,
+        style: { flexShrink: 0, display: 'block' },
+      },
+        h('path', { d: 'M2.2 2.2L13.8 13.8', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round' }),
+        h('path', { d: 'M6 2.5H13.2C13.64 2.5 14 2.86 14 3.3V4.7C14 5.14 13.64 5.5 13.2 5.5H8.8M3.2 5.5H2.8C2.36 5.5 2 5.14 2 4.7V3.3C2 2.86 2.36 2.5 2.8 2.5H3.2', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }),
+        h('path', { d: 'M3.2 5.5V12.2C3.2 12.92 3.78 13.5 4.5 13.5H11.2M12.8 9.8V5.5', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }),
+      )
+    }
+
     function IconArchiveTree({ size = 14 }) {
       return h('svg', {
         width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true,
@@ -308,40 +329,29 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function IconExpandAll({ size = 14 }) {
-      const Native = NativePrimitives?.IconChevronsUpDownOutlineRegular
-      if (Native) return h(Native, { size, 'aria-hidden': true })
+    function IconTreeChevrons({ inward = false, size = 14 }) {
       return h('svg', {
         width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true,
         style: { flexShrink: 0, display: 'block' },
-      },
-        h('path', { d: 'M5 6L8 3L11 6M5 10L8 13L11 10', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
-      )
-    }
-
-    function IconCollapseAll({ size = 14 }) {
-      return h('svg', {
-        width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true,
-        style: { flexShrink: 0, display: 'block' },
-      },
-        h('path', { d: 'M5 3.5L8 6.5L11 3.5M5 12.5L8 9.5L11 12.5', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
-      )
-    }
-
-    function IconArchiveOff({ size = 14 }) {
-      const Native = NativePrimitives?.IconArchiveOffOutlineRegular
-      if (Native) return h(Native, { size, 'aria-hidden': true })
-      return h('svg', {
-        width: size, height: size, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true,
-        style: { flexShrink: 0, display: 'block' },
-      },
-        h('path', { d: 'M2.2 2.2L13.8 13.8', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round' }),
-        h('path', { d: 'M6 2.5H13.2C13.64 2.5 14 2.86 14 3.3V4.7C14 5.14 13.64 5.5 13.2 5.5H8.8M3.2 5.5H2.8C2.36 5.5 2 5.14 2 4.7V3.3C2 2.86 2.36 2.5 2.8 2.5H3.2', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }),
-        h('path', { d: 'M3.2 5.5V12.2C3.2 12.92 3.78 13.5 4.5 13.5H11.2M12.8 9.8V5.5', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' }),
-      )
+      }, h('path', {
+        d: inward ? 'M5 3.5L8 6.5L11 3.5M5 12.5L8 9.5L11 12.5' : 'M5 6.5L8 3.5L11 6.5M5 9.5L8 12.5L11 9.5',
+        stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round',
+      }))
     }
 
     const CSS_TEXT = `
+      /* Allow the native action strip to fit the extra controls, except during search. */
+      [data-sidebar-workspace-header] :has(> [data-wft-toggle-host]):not([class*="headerActionsHidden"]) {
+        max-width: none;
+      }
+
+      .wft-subbar {
+        display: flex;
+        flex: none;
+        justify-content: center;
+        gap: 6px;
+        padding-bottom: 4px;
+      }
       .wft-header-toggle {
         flex: none;
         display: inline-flex;
@@ -378,17 +388,6 @@ window.__ModuleLoader__.load({
         flex-direction: column;
         overflow: hidden;
         color: var(--dsw-alias-label-primary);
-      }
-
-      .wft-subbar {
-        flex: none;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        height: 28px;
-        padding: 0 8px 4px 8px;
-        box-sizing: border-box;
       }
 
       .wft-icon-btn {
@@ -475,10 +474,11 @@ window.__ModuleLoader__.load({
       .wft-ws-actions {
         display: none;
         align-items: center;
-        gap: 2px;
+        gap: 12px;
         flex: none;
       }
       .wft-ws-row:hover .wft-ws-actions,
+      .wft-ws-row:has([data-context-menu-trigger][aria-expanded="true"]) .wft-ws-actions,
       .wft-ws-row[data-menu-open="true"] .wft-ws-actions {
         display: inline-flex;
       }
@@ -660,11 +660,8 @@ window.__ModuleLoader__.load({
       .wft-rotatable[data-expanded="true"] {
         transform: rotate(90deg);
       }
-      .wft-folder-wrap {
-        color: var(--dsw-alias-label-secondary);
-      }
       .wft-folder-wrap[data-active="true"] {
-        color: var(--dsw-alias-brand-primary);
+        color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
       }
 
       .wft-twisty {
@@ -749,17 +746,40 @@ window.__ModuleLoader__.load({
       .wft-row-actions {
         display: none;
         align-items: center;
-        gap: 2px;
+        gap: 13px;
         flex: none;
       }
-      .wft-row:hover .wft-row-actions,
-      .wft-row[data-menu-open="true"] .wft-row-actions {
+      .wft-row-resting {
+        display: inline-flex;
+        align-items: center;
+        flex: none;
+        gap: 6px;
+        color: var(--dsw-alias-label-tertiary);
+      }
+      .wft-subtree-action,
+      .wft-row-actions .wft-icon-btn,
+      .wft-ws-actions .wft-icon-btn {
+        margin: -4px;
+        color: var(--dsw-alias-label-tertiary);
+        border-radius: var(--dsw-radius-xs);
+        background: transparent;
+      }
+      .wft-subtree-action:hover,
+      .wft-row-actions .wft-icon-btn:hover,
+      .wft-ws-actions .wft-icon-btn:hover { color: var(--dsw-alias-label-primary); }
+      .wft-pin {
+        width: 16px;
+        height: 20px;
+        display: inline-grid;
+        place-items: center;
+        color: var(--dsw-alias-label-caption);
+      }
+      .wft-row:is(:hover, [data-menu-open="true"], :has([data-context-menu-trigger][aria-expanded="true"])) .wft-row-actions,
+      html[data-input-modality="keyboard"] .wft-row:focus-within .wft-row-actions {
         display: inline-flex;
       }
-      .wft-row:hover .wft-time,
-      .wft-row:hover .wft-badge-count,
-      .wft-row[data-menu-open="true"] .wft-time,
-      .wft-row[data-menu-open="true"] .wft-badge-count {
+      .wft-row:is(:hover, [data-menu-open="true"], :has([data-context-menu-trigger][aria-expanded="true"])) .wft-row-resting,
+      html[data-input-modality="keyboard"] .wft-row:focus-within .wft-row-resting {
         display: none;
       }
 
@@ -1018,29 +1038,6 @@ window.__ModuleLoader__.load({
           }
         }, 'session-lineage: sse')
 
-        // Helper: Fork a session and expand the parent so the new child appears immediately.
-        // Host intercepts sessionController.fork to record exact parent + forkAtSeq;
-        // send a single fallback linkParent only if the child was not yet observed in lineageStore.
-        async function forkSessionFromTree(parentSessionId) {
-          try {
-            let linkedChildId = null
-            const childId = await ctx.uiWorkspace.forkSession(parentSessionId, (createdId) => {
-              linkedChildId = createdId
-              expandedNodesStore.set((prev) => {
-                const next = { ...prev, [parentSessionId]: true }
-                writeJsonStorage(EXPANDED_STORAGE_KEY, next)
-                return next
-              })
-            })
-            const targetId = childId || linkedChildId
-            if (targetId && !lineageStore.getSnapshot().edges[targetId]) {
-              void linkParent(targetId, parentSessionId, 'runtime-fork')
-            }
-          } catch (err) {
-            console.warn('[dsh-session-lineage] forkSession failed:', err)
-          }
-        }
-
         // Helper: Archive one or many sessions safely (fallback to stopActivity when active).
         async function archiveSessionIds(sessionIds) {
           const unique = Array.from(new Set(sessionIds.filter(Boolean)))
@@ -1054,14 +1051,6 @@ window.__ModuleLoader__.load({
                 console.warn('[dsh-session-lineage] archiveSession failed for', sid, err2)
               }
             }
-          }
-        }
-
-        async function unarchiveOneSession(sessionId) {
-          try {
-            await ctx.uiWorkspace.unarchiveSession(sessionId)
-          } catch (err) {
-            console.warn('[dsh-session-lineage] unarchiveSession failed:', err)
           }
         }
 
@@ -1138,14 +1127,12 @@ window.__ModuleLoader__.load({
         // 4) Fork Tree Panel rendered via Portal right inside the native WorkspaceBrowser container.
         function ForkTreePanel({
           useWorkspaces, useSessions, useSessionStatus, usePanelInfo,
-          useContextMenu, renderFactorySlot,
+          useContextMenu, renderFactorySlot, renderSlot,
         }) {
           const enabled = useStore(enabledStore)
           const lineage = useStore(lineageStore)
           const expandedNodes = useStore(expandedNodesStore)
           const expandedWs = useStore(expandedWsStore)
-          const [archiveConfirm, setArchiveConfirm] = React.useState(null)
-          const [archivingBusy, setArchivingBusy] = React.useState(false)
 
           const contextMenu = typeof useContextMenu === 'function' ? useContextMenu() : null
           const getTriggerProps = contextMenu?.getTriggerProps || (() => ({}))
@@ -1162,7 +1149,6 @@ window.__ModuleLoader__.load({
           const t = ctx.locale.bind(NS)
 
           // Sync archived filter with native Workspace ViewOptionsMenu (`dsh.workspace.view.v5`),
-          // and allow quick toggle from the compact subbar without bouncing back on fresh profiles.
           const lastNativeArchivedRef = React.useRef(
             readJsonStorage('dsh.workspace.view.v5', null)?.archivedFilter || 'default',
           )
@@ -1186,18 +1172,6 @@ window.__ModuleLoader__.load({
             }
           }, [])
 
-          // Close subtree archive confirmation modal on Escape key.
-          React.useEffect(() => {
-            if (!archiveConfirm) return
-            const onKeyDown = (e) => {
-              if (e.key === 'Escape' && !archivingBusy) {
-                e.preventDefault()
-                setArchiveConfirm(null)
-              }
-            }
-            document.addEventListener('keydown', onKeyDown)
-            return () => { document.removeEventListener('keydown', onKeyDown) }
-          }, [archiveConfirm, archivingBusy])
 
           function cycleArchivedQuickToggle() {
             const next = archivedFilter === 'default' ? 'show' : 'default'
@@ -1214,9 +1188,8 @@ window.__ModuleLoader__.load({
           const statuses = useSessionStatus((s) => s)
           const panelActive = usePanelInfo((info) => info.activePanelId !== null)
 
-          if (!enabled) return null
-
           const workspaces = wsSnap?.items || []
+          if (!enabled) return null
           const pinnedSet = new Set(wsSnap?.pinnedSessionIds || [])
           const archivedSet = new Set(wsSnap?.archivedSessionIds || [])
           const currentId = panelActive
@@ -1363,8 +1336,6 @@ window.__ModuleLoader__.load({
                         : t('recordedTip'))
                   : undefined
 
-              const activeSubtreeCount = node.activeSubtreeIds ? node.activeSubtreeIds.length : 0
-              const canArchiveSubtree = hasChildren && activeSubtreeCount > (s.archived ? 0 : 1)
 
               const rowTriggerProps = getTriggerProps(sessionMenuTarget, {
                 onKeyDown: (event) => {
@@ -1387,7 +1358,7 @@ window.__ModuleLoader__.load({
                   'data-shell': isShell ? 'true' : 'false',
                   'data-wft-session': s.id,
                   style: indentStyle,
-                  title: edgeSourceTip ? `${s.title} (${edgeSourceTip})` : s.title,
+                  title: [s.title, edgeSourceTip].filter(Boolean).join('\n'),
                   onClick: () => {
                     if (!s.archived) {
                       ctx.uiWorkspace.openSession(s.id)
@@ -1420,10 +1391,14 @@ window.__ModuleLoader__.load({
                   isShell
                     ? h('span', { className: 'wft-shell-tag', title: t('archivedShellTip') }, t('archivedShellTag'))
                     : null,
-                  hasChildren && !isExpanded
-                    ? h('span', { className: 'wft-badge-count', title: t('forkCount', { n: String(node.descendantCount) }) }, `+${node.descendantCount}`)
-                    : null,
-                  !s.blank && !isShell ? h('span', { className: 'wft-time' }, formatRelativeTime(s.updatedAt, isZh)) : null,
+                  !s.blank ? h('span', { className: 'wft-row-resting' },
+                    hasChildren && !isExpanded
+                      ? h('span', { className: 'wft-badge-count', title: t('forkCount', { n: String(node.descendantCount) }) }, `+${node.descendantCount}`)
+                      : null,
+                    !isShell ? h('span', { className: 'wft-time' }, formatRelativeTime(s.updatedAt, isZh)) : null,
+                    renderSlot('lineage.trailing', { sessionId: s.id }),
+                    s.pinned ? h('span', { className: 'wft-pin', role: 'img', 'aria-label': t('pinned'), title: t('pinned') }, h(IconPin, { filled: true })) : null,
+                  ) : null,
                   !s.blank
                     ? h('span', { className: 'wft-row-actions', onClick: (e) => e.stopPropagation() },
                         sessionMenuTarget && typeof renderFactorySlot === 'function'
@@ -1433,46 +1408,7 @@ window.__ModuleLoader__.load({
                               className: 'wft-icon-btn',
                             })
                           : null,
-                        h('button', {
-                          type: 'button',
-                          className: 'wft-icon-btn',
-                          'data-wft-fork-btn': s.id,
-                          title: t('forkHere'),
-                          'aria-label': t('forkHere'),
-                          onClick: () => { void forkSessionFromTree(s.id) },
-                        }, h(IconBranch, { size: 14 })),
-                        !s.archived
-                          ? h('button', {
-                              type: 'button',
-                              className: 'wft-icon-btn',
-                              'data-wft-archive-single': s.id,
-                              title: t('archiveSession'),
-                              'aria-label': t('archiveSession'),
-                              onClick: () => { void archiveSessionIds([s.id]) },
-                            }, h(IconArchive, { size: 14 }))
-                          : h('button', {
-                              type: 'button',
-                              className: 'wft-icon-btn',
-                              'data-wft-unarchive-single': s.id,
-                              title: t('unarchiveSession'),
-                              'aria-label': t('unarchiveSession'),
-                              onClick: () => { void unarchiveOneSession(s.id) },
-                            }, h(IconRestore, { size: 14 })),
-                        canArchiveSubtree
-                          ? h('button', {
-                              type: 'button',
-                              className: 'wft-icon-btn',
-                              'data-wft-archive-subtree': s.id,
-                              title: t('archiveSubtree', { n: String(activeSubtreeCount) }),
-                              'aria-label': t('archiveSubtree', { n: String(activeSubtreeCount) }),
-                              onClick: () => {
-                                setArchiveConfirm({
-                                  title: s.title,
-                                  ids: node.activeSubtreeIds,
-                                })
-                              },
-                            }, h(IconArchiveTree, { size: 14 }))
-                          : null,
+                        renderSlot('lineage.actions', sessionMenuTarget.value),
                       )
                     : null,
                 ),
@@ -1509,7 +1445,7 @@ window.__ModuleLoader__.load({
                 onClick: () => toggleWsExpanded(group.key, true),
               },
                 h('span', { className: 'wft-ws-slot wft-ws-folder' },
-                  h(IconFolder, { open: wsExpanded, active: containsCurrent, size: 15 }),
+                  h(IconFolder, { open: wsExpanded, active: containsCurrent }),
                 ),
                 h('span', { className: 'wft-ws-slot wft-ws-chevron' },
                   h(IconTriangle, { expanded: wsExpanded, size: 12 }),
@@ -1521,7 +1457,7 @@ window.__ModuleLoader__.load({
                         ? renderFactorySlot('contextMenu.button', {
                             target: wsMenuTarget,
                             label: t('moreActions'),
-                            className: 'wft-icon-btn',
+                            size: 'row',
                           })
                         : null,
                       h('button', {
@@ -1546,27 +1482,28 @@ window.__ModuleLoader__.load({
           }).filter(Boolean)
 
           return h('div', { className: 'wft-tree-host', 'data-wft-panel': 'true', 'aria-label': t('modeBadge') },
-            h('div', { className: 'wft-subbar' },
+            h('div', { className: 'wft-subbar', 'data-wft-tools': 'true' },
               h('button', {
                 type: 'button',
                 className: 'wft-icon-btn',
                 title: t('expandAll'),
                 'aria-label': t('expandAll'),
                 onClick: () => setAllNodesExpanded(allParentIds, true),
-              }, h(IconExpandAll, { size: 14 })),
+              }, h(IconTreeChevrons)),
               h('button', {
                 type: 'button',
                 className: 'wft-icon-btn',
                 title: t('collapseAll'),
                 'aria-label': t('collapseAll'),
                 onClick: () => setAllNodesExpanded(allParentIds, false),
-              }, h(IconCollapseAll, { size: 14 })),
+              }, h(IconTreeChevrons, { inward: true })),
               h('button', {
                 type: 'button',
                 className: 'wft-icon-btn',
                 'data-active': archivedFilter !== 'default' ? 'true' : 'false',
                 title: archivedFilter !== 'default' ? t('hideArchived') : t('showArchived'),
                 'aria-label': archivedFilter !== 'default' ? t('hideArchived') : t('showArchived'),
+                'aria-pressed': archivedFilter !== 'default',
                 onClick: cycleArchivedQuickToggle,
               }, archivedFilter !== 'default' ? h(IconArchive, { size: 14 }) : h(IconArchiveOff, { size: 14 })),
               h('button', {
@@ -1585,7 +1522,82 @@ window.__ModuleLoader__.load({
                     ? renderedGroups
                     : h('div', { className: 'wft-empty' }, archivedFilter === 'only' ? t('emptyArchived') : t('emptyAll'))),
             ),
-            archiveConfirm
+          )
+        }
+
+        const archiveTargets = createSimpleStore(new Map())
+        const confirmation = createSimpleStore(null)
+
+        function ArchiveSubtreeButton({ sessionId, displayTitle }) {
+          const ids = useStore(archiveTargets).get(sessionId)
+          React.useSyncExternalStore(ctx.locale.subscribe.bind(ctx.locale), () => ctx.locale.getSnapshot())
+          if (!ids) return null
+          const t = ctx.locale.bind(NS)
+          const label = t('archiveSubtree', { n: String(ids.length) })
+          return h('button', {
+            type: 'button',
+            className: 'wft-icon-btn wft-subtree-action',
+            'data-wft-archive-subtree': sessionId,
+            title: label,
+            'aria-label': label,
+            onClick: () => confirmation.set({ title: displayTitle || t('untitled'), ids }),
+          }, h(IconArchiveTree, { size: 14 }))
+        }
+
+        const actionSlot = 'sidebar.workspaces.session.row.action'
+        ctx.slots.inject(actionSlot, () => ctx.slots.register({
+          name: actionSlot, id: 'session-lineage.archive-subtree', order: 150,
+        }, ArchiveSubtreeButton))
+
+        function ArchiveController({ useSessions, useWorkspaces }) {
+          const sessions = useSessions(s => s)
+          const ws = useWorkspaces(s => s)
+          const lineage = useStore(lineageStore)
+          React.useEffect(() => {
+            const archived = new Set(ws?.archivedSessionIds || [])
+            const remaining = new Set(sessions.ids || [])
+            const targets = new Map()
+            function collect(nodes) {
+              for (const node of nodes) {
+                const { session, activeSubtreeIds } = node
+                if (!session.blank && activeSubtreeIds.length > (session.archived ? 0 : 1)) {
+                  targets.set(session.id, activeSubtreeIds)
+                }
+                collect(node.children)
+              }
+            }
+            function index(ids) {
+              const members = []
+              for (const id of ids) {
+                remaining.delete(id)
+                const s = sessions.byId?.[id]
+                if (!s || s.blank || s.origin === 'side' || s.origin === 'subagent') continue
+                members.push({ ...s, archived: archived.has(id) })
+              }
+              collect(buildWorkspaceForest(members, lineage.edges, 'default'))
+            }
+            for (const group of ws?.items || []) index(group.sessionIds || [])
+            index(remaining)
+            archiveTargets.set(targets)
+          }, [sessions, ws, lineage.edges])
+
+          const archiveConfirm = useStore(confirmation)
+          const setArchiveConfirm = confirmation.set
+          const t = ctx.locale.bind(NS)
+          const [archivingBusy, setArchivingBusy] = React.useState(false)
+          // Close subtree archive confirmation modal on Escape key.
+          React.useEffect(() => {
+            if (!archiveConfirm) return
+            const onKeyDown = (e) => {
+              if (e.key === 'Escape' && !archivingBusy) {
+                e.preventDefault()
+                setArchiveConfirm(null)
+              }
+            }
+            document.addEventListener('keydown', onKeyDown)
+            return () => { document.removeEventListener('keydown', onKeyDown) }
+          }, [archiveConfirm, archivingBusy])
+          return archiveConfirm
               ? ReactDOM.createPortal(
                   h('div', {
                     className: 'wft-modal-backdrop',
@@ -1634,8 +1646,7 @@ window.__ModuleLoader__.load({
                   ),
                   document.body,
                 )
-              : null,
-          )
+              : null
         }
 
         // 5) Non-invasive Portal Controller registered in `shell.overlay`:
@@ -1780,7 +1791,7 @@ window.__ModuleLoader__.load({
             }
           }, [showForkTree, targets.browserRoot])
 
-          const portals = []
+          const portals = [h(ArchiveController, { ...props, key: 'archive' })]
           if (targets.headerActions) {
             portals.push(ReactDOM.createPortal(h(HeaderToggleButton, null), targets.headerActions, 'wft-toggle'))
           }
@@ -1792,6 +1803,7 @@ window.__ModuleLoader__.load({
                 useSessionStatus: props.useSessionStatus,
                 usePanelInfo: props.usePanelInfo,
                 useContextMenu: props.useContextMenu,
+                renderSlot: props.renderSlot,
                 renderFactorySlot: props.renderFactorySlot,
               }),
               targets.panelHost,
@@ -1801,11 +1813,50 @@ window.__ModuleLoader__.load({
           return portals.length > 0 ? h(React.Fragment, null, ...portals) : null
         }
 
-        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-          name: 'shell.overlay',
-          id: 'dsh-session-lineage.controller',
-          order: 50,
-        }, WorkspaceForkTreeController))
+        const mirrors = {
+          'lineage.trailing': 'sidebar.session.row.trailing',
+          'lineage.actions': 'sidebar.workspaces.session.row.action',
+        }
+        function mirror(target, source) {
+          const active = new Map()
+          function sync() {
+            const entries = ctx.slots.entriesOfSlot(source)
+            for (const [entry, off] of active) {
+              if (!entries.includes(entry)) {
+                off()
+                active.delete(entry)
+              }
+            }
+            for (const entry of entries) {
+              if (active.has(entry)) continue
+              if (entry.children) {
+                console.warn('[lineage] unsupported entry', entry.options.id)
+                continue
+              }
+              const off = ctx.slots.register({
+                name: target, ...entry.options, inject: entry.inject, locale: entry.locale, store: entry.store,
+              }, entry.component)
+              active.set(entry, off)
+            }
+          }
+          const unsubscribe = ctx.slots.subscribe(source, sync)
+          sync()
+          return () => {
+            unsubscribe()
+            for (const off of active.values()) off()
+            active.clear()
+          }
+        }
+        ctx.slots.inject('shell.overlay', function* () {
+          yield ctx.slots.register({
+            name: 'shell.overlay', id: 'dsh-session-lineage.controller', order: 50,
+            children: {
+              'lineage.trailing': { kind: 'list', scope: 'root', inline: true },
+              'lineage.actions': { kind: 'list', scope: 'root' },
+            },
+          }, WorkspaceForkTreeController)
+          for (const [target, source] of Object.entries(mirrors)) yield mirror(target, source)
+        })
       },
     }
   },
