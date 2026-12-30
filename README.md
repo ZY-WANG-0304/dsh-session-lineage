@@ -52,7 +52,7 @@ Native flat list                            Session Lineage view
     </td>
     <td align="center" width="33%">
       <img src="./docs/assets/session-context-menu.png" alt="Native context menu and row actions" width="260" /><br />
-      <sub><b>Native Context Menu · Quick Fork & Subtree Archive</b></sub>
+      <sub><b>Native Context Menu · Pin & Archive</b></sub>
     </td>
   </tr>
 </table>
@@ -111,11 +111,11 @@ dsh plugin --profile <your-profile> add link:/path/to/dsh-session-lineage
 
 ## Everyday Workflow
 
-1. **Toggle view** — Click the branch icon beside **View options** in the workspace header to switch between the native list and **Session lineage**.
+1. **Toggle view** — Click the session tree icon (one hollow parent connected to two solid children) beside **View options** in the workspace header to switch between the native list and **Session lineage**.
 2. **Navigate & fold** — Click any parent chevron to fold/unfold a branch (`+N` badge shows hidden descendants), or use the centered bar to **Expand all**, **Collapse all**, **Show / Hide archived**, or **Rescan history**.
 3. **Act on any row** — Hover a session to access:
    - **`...`** — Full native context menu (Pin, Rename, Fork, Copy Session ID, Open in app, Archive, plus third-party actions)
-   - **Fork** — Branch directly from this session and auto-expand the new child underneath
+   - **Pin / Unpin** — Toggle the session pin. Choose **Fork** from the `...` menu.
    - **Archive** — Archive only this session (turns into a gray placeholder if active children remain)
    - **Archive subtree** — Batch-archive this node and all active descendants after confirmation
    - **Detach from parent** — Right-click a child row to promote it back to top level
